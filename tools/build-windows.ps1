@@ -1,0 +1,34 @@
+param([string]$Version = 'dev')
+$ErrorActionPreference = 'Stop'
+if ($Version -notmatch '^(dev|v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)$') { throw 'Invalid build version' }
+Set-Location (Join-Path $PSScriptRoot '..')
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+$env:CGO_ENABLED = '0'
+New-Item -ItemType Directory -Force -Path dist | Out-Null
+$exe = Join-Path (Get-Location) 'dist/S3Drive.exe'
+go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$Version" -o $exe .
+if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+$env:S3DRIVE_TEST_EXE = $exe
+go test -count=1 -run '^TestBuiltExecutableResources$' ./...
+if ($LASTEXITCODE -ne 0) { throw 'Executable icon validation failed' }
+# The GUI application uses redirected standard output for CLI diagnostics.
+function Assert-CLI([string[]]$Arguments, [int]$ExpectedCode, [string]$ExpectedText) {
+    $stdout = Join-Path $env:TEMP "s3drive-$([guid]::NewGuid()).out"
+    $stderr = "$stdout.err"
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList $Arguments -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        if ($p.ExitCode -ne $ExpectedCode) { throw "Unexpected process exit: $($p.ExitCode)" }
+        $text = (Get-Content $stdout -Raw) + (Get-Content $stderr -Raw)
+        if (-not $text.Contains($ExpectedText)) { throw 'Unexpected CLI output' }
+    } finally { Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue }
+}
+Assert-CLI @('--version') 0 $Version
+Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--endpoint=https://s3.example.test','--read-only=false') 0 'Configuration is valid.'
+Assert-CLI @('--check-config','--bucket=bad/bucket','--access-key-id=fake','--secret-access-key=fake') 1 'valid S3 bucket'
+Copy-Item s3-drive.example.json dist/s3-drive.example.json -Force
+Push-Location dist
+try {
+    $hash = (Get-FileHash S3Drive.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -Path SHA256SUMS.txt -Value "$hash  S3Drive.exe" -Encoding ascii
+} finally { Pop-Location }

@@ -1,0 +1,104 @@
+<p align="center"><img src="assets/icon.png" alt="S3Drive icon" width="112"></p>
+
+# S3Drive
+
+[![CI](https://github.com/mhosseinab/s3drive/actions/workflows/ci-release.yml/badge.svg)](https://github.com/mhosseinab/s3drive/actions/workflows/ci-release.yml)
+
+Mount an Amazon S3 or S3-compatible bucket as a Windows drive with a double-click. A tiny native Go launcher takes care of rclone and WinFsp. No PowerShell, WinGet, runtime or background service is required on the user's machine.
+
+## Quick start
+
+1. Download `S3Drive.exe` and `s3-drive.example.json` from [Releases](https://github.com/mhosseinab/s3drive/releases).
+2. Rename the JSON file to `s3-drive.json`, fill in your bucket and restricted credentials, and place it beside the EXE.
+3. Double-click the EXE. The first launch downloads verified dependency archives and may prompt for administrator approval to install WinFsp. Subsequent launches reuse the installation.
+4. Open the drive in File Explorer. After signing out or restarting Windows, double-click again to reconnect. No automatic startup registration is performed.
+
+Windows 10/11 x64 is the supported target. The launcher is unsigned, so SmartScreen may prompt. Do not ignore unexpected warnings or install an executable obtained from an untrusted source.
+
+## Configuration
+
+```json
+{
+  "bucket": "my-bucket",
+  "endpoint": "https://s3.example.com",
+  "access_key_id": "YOUR_ACCESS_KEY",
+  "secret_access_key": "YOUR_SECRET_KEY",
+  "drive": "S:",
+  "read_only": true
+}
+```
+
+Remove `endpoint` to use AWS S3. `region` is optional, but some S3 providers require a particular signing region. `read_only: false` permits writes and deletion only if the credentials also authorize those operations. `force_path_style` defaults to true for custom endpoints; set it to false for providers requiring virtual-hosted addressing.
+
+| JSON field | CLI option | Default |
+| --- | --- | --- |
+| `bucket` | `--bucket` | Required |
+| `endpoint` | `--endpoint` | AWS endpoint |
+| `region` | `--region` | rclone/provider default |
+| `access_key_id` | `--access-key-id` | `AWS_ACCESS_KEY_ID` fallback |
+| `secret_access_key` | `--secret-access-key` | `AWS_SECRET_ACCESS_KEY` fallback |
+| `session_token` | `--session-token` | `AWS_SESSION_TOKEN` fallback |
+| `drive` | `--drive` | `S:` |
+| `read_only` | `--read-only=false` | `true` |
+| `force_path_style` | `--force-path-style=false` | `true` for custom endpoints; otherwise rclone default |
+
+### CLI examples
+
+```powershell
+.\S3Drive.exe --config C:\Private\storage.json --drive T: --read-only=false
+.\S3Drive.exe --bucket my-bucket --endpoint https://s3.example.com --drive S:
+.\S3Drive.exe --check-config --config C:\Private\storage.json
+.\S3Drive.exe --help
+.\S3Drive.exe --version
+```
+
+The second example assumes credentials are provided by the adjacent JSON or AWS environment variables. Fully argument-based configuration is supported via `--access-key-id`, `--secret-access-key` and `--session-token`, but avoid command-line secrets in production: Windows process inspection, shell history and logs can expose them. A protected file or environment variables are preferable.
+
+Precedence is explicit CLI flags > values in JSON > credential environment fallback > defaults. An explicitly selected configuration file must exist; the default file can be absent when flags/environment supply everything. Unknown JSON keys and unsupported flags are rejected. Boolean flags use `=false` rather than a separate `false` argument.
+
+The GUI executable opens Explorer on a successful mount. Diagnostic CLI options use redirected output or the parent console when available; Windows shells may return before a GUI process exits. Use `Start-Process -Wait -PassThru` for automation that needs the exit code. Normal mounting keeps the launcher alive for the lifetime of rclone.
+
+## Operations and security
+
+- rclone v1.76.1 and WinFsp v2.1 are pinned to specific upstream releases and SHA-256 digests. Only the exact rclone archive member is extracted. The versioned dependency cache is private to the Windows user by default; existing binaries in that cache are trusted on subsequent runs.
+- Only the WinFsp MSI is elevated. The mount runs under the invoking Windows user, not as administrator. Do not launch the EXE elevated.
+- Configuration stays in the user-provided JSON; secrets are passed to rclone in its child environment, not on the rclone command line. The launcher does not write a second credentials file. The JSON is plaintext, not encrypted. Restrict its NTFS permissions and do not commit it. Environment variables are also accessible to processes with sufficient permissions.
+- The default drive is read-only. Use bucket-scoped credentials, never root/account-wide credentials. List/read permissions typically include `s3:ListBucket` and `s3:GetObject`; write access requires additional object permissions for uploads/deletes and multipart operations as applicable.
+- S3 is not a POSIX/NTFS filesystem. Renames may copy and delete objects, empty directories may not persist, and concurrent editing/locking semantics differ. The drive is not suitable for databases or shared files requiring strong locking guarantees.
+- Local VFS caching is enabled; 10 GiB is a target, not a hard cap. Open files and pending uploads can exceed it. Do not terminate the application, sign out, or shut down before transfers complete. Check the log and confirm critical uploads in the provider UI. There is no dedicated safe-disconnect interface in this release.
+- Dependencies, logs and cached objects are under `%LOCALAPPDATA%\OneClickS3Drive`. Cached content is not encrypted by the app. Writable cache uses the same identity as v2 to preserve recovery data; read-only cache is separate. The same drive cannot be mounted twice by this launcher in one Windows session. Multiple users/sessions should not share a writable cache.
+- HTTP custom endpoints are supported for compatibility, but HTTPS is strongly recommended; HTTP exposes data and authentication material in transit. Expired temporary credentials require remounting with fresh credentials.
+
+## Development
+
+The project uses the Go standard library only. Go 1.23 is the source minimum; CI uses Go 1.26.x. Responsibilities are separated into small files: configuration and CLI parsing, dependency installation, rclone options, Windows APIs, mount orchestration and UI. No external framework is necessary.
+
+```bash
+go test -race ./...
+go vet ./...
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+  -ldflags='-s -w -H=windowsgui -X main.version=dev' -o S3Drive.exe .
+S3DRIVE_TEST_EXE="$PWD/S3Drive.exe" go test ./...
+```
+
+The seven-size icon is embedded in the binary through the checked-in `resource_windows_amd64.syso`. Edit `assets/icon.ico` and run `python3 tools/icon_resource.py` to regenerate the COFF resource; Python is only needed for development. The PNG is the repository preview.
+
+On Windows, `./tools/build-windows.ps1` builds, verifies the embedded icon and smoke-tests the actual binary without any real S3 credentials or network mount. The end-user EXE itself never runs PowerShell.
+
+## Release process
+
+CI runs on Linux and Windows for pushes and pull requests. A tag push such as `v0.1.0` runs the same matrix. The publish job has `needs: [ci]`, requires successful CI and a version tag reachable from `main`, and rebuilds and smoke-tests its actual release binary before calling `gh release create`. Release assets are the EXE, example JSON and SHA-256 manifest. No personal access token or AWS secret is needed for CI. Enable branch protection for `main` and restrict tag creation in GitHub Settings for stronger repository governance.
+
+```bash
+git tag -a v0.1.0 -m 'Initial release'
+git push origin v0.1.0
+```
+
+Live mounting against AWS and S3-compatible providers, WinFsp elevation on a clean Windows machine, writeback recovery and Explorer behavior need manual verification before broad distribution. See [TESTING.md](TESTING.md).
+
+## License
+
+MIT for this launcher. rclone and WinFsp are separate upstream projects downloaded at runtime under their respective licenses; they are not redistributed in the launcher release.
+
+- [rclone release and checksum](https://github.com/rclone/rclone/releases/tag/v1.76.1)
+- [WinFsp release and checksum](https://github.com/winfsp/winfsp/releases/tag/v2.1)

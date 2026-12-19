@@ -1,0 +1,8 @@
+{
+  "bucket": "your-bucket-name",
+  "endpoint": "https://s3.example.com",
+  "access_key_id": "YOUR_ACCESS_KEY",
+  "secret_access_key": "YOUR_SECRET_KEY",
+  "drive": "S:",
+  "read_only": true
+}

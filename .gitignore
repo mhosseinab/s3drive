@@ -1,0 +1,13 @@
+# Real credentials must never be committed.
+s3-drive.json
+*.local.json
+.env
+.env.*
+*.pem
+*.key
+/dist/
+*.exe
+*.log
+coverage.out
+.DS_Store
+Thumbs.db
