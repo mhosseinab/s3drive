@@ -4,12 +4,12 @@
 
 [![CI](https://github.com/mhosseinab/s3drive/actions/workflows/ci-release.yml/badge.svg)](https://github.com/mhosseinab/s3drive/actions/workflows/ci-release.yml)
 
-Mount an Amazon S3 or S3-compatible bucket as a Windows drive with a double-click. A tiny native Go launcher takes care of rclone and WinFsp. No PowerShell, WinGet, runtime or background service is required on the user's machine.
+Mount an Amazon S3 or S3-compatible bucket, SFTP directory or FTPS directory as a Windows drive with a double-click. A tiny native Go launcher takes care of rclone and WinFsp. No PowerShell, WinGet, runtime or background service is required on the user's machine.
 
 ## Quick start
 
-1. Download `S3Drive.exe` and `s3-drive.example.json` from [Releases](https://github.com/mhosseinab/s3drive/releases).
-2. Rename the JSON file to `s3-drive.json`, fill in your bucket and restricted credentials, and place it beside the EXE.
+1. Download `S3Drive.exe` and the matching `s3-drive.example.json`, `sftp.example.json` or `ftps.example.json` from [Releases](https://github.com/mhosseinab/s3drive/releases).
+2. Rename the JSON file to `s3-drive.json`, fill in your remote and restricted credentials, and place it beside the EXE.
 3. Double-click the EXE. The first launch downloads verified dependency archives and may prompt for administrator approval to install WinFsp. Subsequent launches reuse the installation.
 4. Open the drive in File Explorer. After signing out or restarting Windows, double-click again to reconnect. No automatic startup registration is performed.
 
@@ -42,12 +42,71 @@ Remove `endpoint` to use AWS S3. `region` is optional, but some S3 providers req
 | `read_only` | `--read-only=false` | `true` |
 | `force_path_style` | `--force-path-style=false` | `true` for custom endpoints; otherwise rclone default |
 
+### SFTP and FTPS
+
+Select the backend with `backend` (or `--backend`). Omit it for existing S3 configurations.
+
+```json
+{
+  "backend": "sftp",
+  "host": "files.example.com",
+  "port": 22,
+  "username": "YOUR_USERNAME",
+  "password": "YOUR_PASSWORD",
+  "path": "/files",
+  "known_hosts_file": "known_hosts",
+  "allow_unknown_host_key": false,
+  "drive": "S:",
+  "read_only": true
+}
+```
+
+SFTP uses SSH, defaults to port 22, and requires a verified OpenSSH `known_hosts` file beside the configuration by default. Supply an administrator-verified host key, not an unverified scan. Use `key_file` instead of `password` for an unencrypted SSH private key. Set `allow_unknown_host_key: true` only if deliberately disabling all host key verification; remove `known_hosts_file` in that case.
+
+```json
+{
+  "backend": "ftps",
+  "host": "files.example.com",
+  "port": 21,
+  "username": "YOUR_USERNAME",
+  "password": "YOUR_PASSWORD",
+  "path": "/files",
+  "tls_mode": "explicit",
+  "allow_self_signed_cert": false,
+  "drive": "S:",
+  "read_only": true
+}
+```
+
+FTPS uses TLS, not SSH. Explicit TLS defaults to port 21; set `tls_mode: "implicit"` and omit `port` to use port 990. Plain FTP is not supported. An empty `path` mounts the login/default directory; specify an absolute or relative path as appropriate for the server.
+
+For HTTPS S3 and FTPS, `allow_self_signed_cert: true` disables certificate and hostname verification, accepting **any** certificate (not only self-signed certificates). This is insecure and must be explicitly enabled. Prefer `ca_cert: "server-ca.pem"` with a trusted PEM certificate instead; verification then remains enabled. Do not combine these options. SFTP has separate SSH trust settings.
+
+| JSON field | CLI option | Default |
+| --- | --- | --- |
+| `backend` | `--backend` | `s3` |
+| `host` | `--host` | Required for SFTP/FTPS |
+| `port` | `--port` | 22 / 21 / 990 |
+| `username` | `--username` | Required for SFTP/FTPS |
+| `password` | `--password` | `S3DRIVE_PASSWORD` fallback |
+| `path` | `--path` | Login/default directory |
+| `key_file` | `--key-file` | Optional SFTP private key |
+| `known_hosts_file` | `--known-hosts-file` | `known_hosts` for SFTP |
+| `allow_unknown_host_key` | `--allow-unknown-host-key=true` | false |
+| `tls_mode` | `--tls-mode` | explicit (FTPS) |
+| `allow_self_signed_cert` | `--allow-self-signed-cert=true` | false |
+| `ca_cert` | `--ca-cert` | System trust |
+
+Relative key, certificate and known-hosts paths are resolved relative to the selected JSON file. Credentials still pass through the child process environment; passwords are obscured via rclone stdin, not supplied in child command arguments.
+
 ### CLI examples
 
 ```powershell
 .\S3Drive.exe --config C:\Private\storage.json --drive T: --read-only=false
 .\S3Drive.exe --bucket my-bucket --endpoint https://s3.example.com --drive S:
 .\S3Drive.exe --check-config --config C:\Private\storage.json
+.\S3Drive.exe --config C:\Private\sftp.json --drive T:
+.\S3Drive.exe --backend ftps --host files.example.com --username demo --tls-mode implicit --path /files
 .\S3Drive.exe --help
 .\S3Drive.exe --version
 ```
@@ -94,7 +153,7 @@ git tag -a v0.1.0 -m 'Initial release'
 git push origin v0.1.0
 ```
 
-Live mounting against AWS and S3-compatible providers, WinFsp elevation on a clean Windows machine, writeback recovery and Explorer behavior need manual verification before broad distribution. See [TESTING.md](TESTING.md).
+Live mounting against AWS, S3-compatible providers, SFTP and FTPS, WinFsp elevation on a clean Windows machine, writeback recovery and Explorer behavior need manual verification before broad distribution. See [TESTING.md](TESTING.md).
 
 ## License
 

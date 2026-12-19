@@ -1,0 +1,12 @@
+{
+  "backend": "ftps",
+  "host": "files.example.com",
+  "port": 21,
+  "username": "YOUR_USERNAME",
+  "password": "YOUR_PASSWORD",
+  "path": "/files",
+  "tls_mode": "explicit",
+  "allow_self_signed_cert": false,
+  "drive": "S:",
+  "read_only": true
+}
