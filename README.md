@@ -130,7 +130,7 @@ The GUI executable opens Explorer on a successful mount. Diagnostic CLI options 
 
 ## Development
 
-The project uses the Go standard library only. Go 1.23 is the source minimum; CI uses Go 1.26.x. Responsibilities are separated into small files: configuration and CLI parsing, dependency installation, rclone options, Windows APIs, mount orchestration and UI. No external framework is necessary.
+The project uses the Go standard library only. Go 1.26 is the source minimum; CI and release builds use Go 1.26.x. Responsibilities are separated into small files: configuration and CLI parsing, dependency installation, rclone options, Windows APIs, mount orchestration and UI. No external framework is necessary.
 
 ```bash
 go test -race ./...
