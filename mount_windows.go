@@ -47,9 +47,9 @@ func run(c Config) error {
 	if busy || driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s is already in use. Choose another drive letter.", c.Drive)
 	}
-	status, closeStatus := progressWindow()
+	status, closeStatus := progressWindow(c)
 	defer closeStatus()
-	status("Checking required software...")
+	status(stageSoftware)
 	// Separate installation lock prevents races between different buckets.
 	unlock, _, e := acquireMutex(`Local\OneClickS3Drive-Install`, 0xffffffff)
 	if e != nil {
@@ -57,7 +57,7 @@ func run(c Config) error {
 	}
 	rclone, e := installRclone(base)
 	if e == nil {
-		status("Installing WinFsp if needed. Approve Windows prompt.")
+		status(stageDriver)
 		e = installWinfsp()
 	}
 	unlock()
@@ -74,7 +74,7 @@ func run(c Config) error {
 		return e
 	}
 	logPath := filepath.Join(logs, id+".log")
-	status("Checking access to your S3 bucket...")
+	status(stageAccess)
 	// Validate list access without attempting to list every bucket in the account.
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	probe := command(ctx, rclone, "lsf", remote, "--max-depth", "1", "--config", "NUL", "--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1", "--log-file", logPath, "--log-level", "ERROR")
@@ -90,7 +90,7 @@ func run(c Config) error {
 		return fmt.Errorf("Drive %s became occupied. Choose another letter.", c.Drive)
 	}
 	args := mountArgs(c, cache, logPath)
-	status("Mounting your S3 drive...")
+	status(stageMount)
 	p := command(context.Background(), rclone, args...)
 	p.Env = envFor(c, os.Environ())
 	if e = p.Start(); e != nil {
@@ -112,7 +112,7 @@ func run(c Config) error {
 			return fmt.Errorf("Drive did not appear in time.\nLog: %s", logPath)
 		case <-ticker.C:
 			if driveUsed(c.Drive) {
-				closeStatus()
+				status(stageReady)
 				openDrive(c.Drive)
 				ticker.Stop()
 				deadline.Stop()
