@@ -21,7 +21,7 @@ const (
 	stageMount
 )
 
-var stageTitles = [...]string{"Checking required software...", "Preparing Windows filesystem driver...", "Checking bucket access...", "Mounting your drive..."}
+var stageTitles = [...]string{"Checking required software...", "Preparing Windows filesystem driver...", "Checking remote access...", "Mounting your drive..."}
 
 type winMsg struct {
 	Hwnd           uintptr

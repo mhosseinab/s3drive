@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -64,7 +65,21 @@ func run(c Config) error {
 	if e != nil {
 		return fmt.Errorf("Dependency installation failed:\n%w", e)
 	}
-	remote := "s3drive:" + c.Bucket
+	var password string
+	if c.Backend != "s3" && c.Password != "" {
+		// Pass plaintext via stdin, never in the child process arguments.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		obscure := command(ctx, rclone, "obscure", "-", "--config", "NUL")
+		obscure.Env = cleanEnv(os.Environ())
+		obscure.Stdin = strings.NewReader(c.Password + "\n")
+		out, err := obscure.Output()
+		cancel()
+		if err != nil || len(strings.TrimSpace(string(out))) == 0 {
+			return errors.New("Cannot prepare file server password.")
+		}
+		password = strings.TrimSpace(string(out))
+	}
+	env := envFor(c, os.Environ(), password)
 	cache := filepath.Join(base, "cache", id)
 	if *c.ReadOnly {
 		cache += "-ro"
@@ -75,16 +90,16 @@ func run(c Config) error {
 	}
 	logPath := filepath.Join(logs, id+".log")
 	status(stageAccess)
-	// Validate list access without attempting to list every bucket in the account.
+	// Validate list access to the configured remote, not the whole account.
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	probe := command(ctx, rclone, "lsf", remote, "--max-depth", "1", "--config", "NUL", "--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1", "--log-file", logPath, "--log-level", "ERROR")
-	probe.Env = envFor(c, os.Environ())
+	probe := command(ctx, rclone, probeArgs(c, logPath)...)
+	probe.Env = env
 	probe.Stdout = io.Discard
 	probe.Stderr = io.Discard
 	e = probe.Run()
 	cancel()
 	if e != nil {
-		return fmt.Errorf("Cannot access bucket %s. Check credentials, endpoint, region (if required), permissions and network connection.\n\nLog: %s", c.Bucket, logPath)
+		return fmt.Errorf("Cannot access %s storage. Check credentials, server address, remote path or bucket, trust settings, permissions and network.\n\nLog: %s", strings.ToUpper(c.Backend), logPath)
 	}
 	if driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s became occupied. Choose another letter.", c.Drive)
@@ -92,7 +107,7 @@ func run(c Config) error {
 	args := mountArgs(c, cache, logPath)
 	status(stageMount)
 	p := command(context.Background(), rclone, args...)
-	p.Env = envFor(c, os.Environ())
+	p.Env = env
 	if e = p.Start(); e != nil {
 		return e
 	}
@@ -118,7 +133,7 @@ func run(c Config) error {
 				deadline.Stop()
 				e = <-done
 				if e != nil {
-					return fmt.Errorf("S3 drive disconnected unexpectedly.\nLog: %s", logPath)
+					return fmt.Errorf("Remote drive disconnected unexpectedly.\nLog: %s", logPath)
 				}
 				return nil
 			}

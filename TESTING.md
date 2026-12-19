@@ -19,3 +19,9 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 - Verify the window disappears automatically when the drive is ready and File Explorer opens. The mount remains active without a persistent window.
 - Check rendering at 100%, 125%, 150% and 200% Windows display scaling.
 - Verify a failed connection closes the progress window and reports the error.
+
+### SFTP and FTPS
+
+- Mount SFTP using a password and an unencrypted private key, including a non-default port and remote path. Verify a missing or mismatched SSH host key fails by default; test deliberate opt-out separately.
+- Mount explicit FTPS on port 21 and implicit FTPS on port 990. Verify a valid certificate, a trusted custom CA, rejection of an untrusted certificate by default, and deliberate verification opt-out. Repeat for HTTPS S3. Never use production passwords for insecure trust tests.
+- Verify both list probe and mount use the same trust settings. Exercise read-only and writable mounts and cache isolation between all three backends.

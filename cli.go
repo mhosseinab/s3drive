@@ -25,10 +25,22 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	var o options
 	var input Config
 	var file string
-	var readOnly, pathStyle bool
+	var readOnly, pathStyle, allowUnknownHostKey, allowSelfSignedCert bool
 	fs := flag.NewFlagSet("S3Drive", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // Never echo raw flags: they can contain credentials.
 	fs.StringVar(&file, "config", filepath.Join(exeDir, "s3-drive.json"), "JSON configuration path")
+	fs.StringVar(&input.Backend, "backend", "", "s3, sftp or ftps")
+	fs.StringVar(&input.Host, "host", "", "file server hostname or IP address")
+	fs.IntVar(&input.Port, "port", 0, "file server port")
+	fs.StringVar(&input.Username, "username", "", "file server username")
+	fs.StringVar(&input.Password, "password", "", "file server password (prefer JSON or environment)")
+	fs.StringVar(&input.Path, "path", "", "remote directory")
+	fs.StringVar(&input.KeyFile, "key-file", "", "SFTP private key file")
+	fs.StringVar(&input.KnownHostsFile, "known-hosts-file", "", "trusted SSH host keys")
+	fs.StringVar(&input.TLSMode, "tls-mode", "", "FTPS explicit or implicit TLS")
+	fs.StringVar(&input.CACert, "ca-cert", "", "trusted PEM CA certificate file")
+	fs.BoolVar(&allowUnknownHostKey, "allow-unknown-host-key", false, "disable SSH host key verification (unsafe)")
+	fs.BoolVar(&allowSelfSignedCert, "allow-self-signed-cert", false, "disable TLS certificate verification (unsafe)")
 	fs.StringVar(&input.Bucket, "bucket", "", "S3 bucket")
 	fs.StringVar(&input.Region, "region", "", "optional signing region")
 	fs.StringVar(&input.Endpoint, "endpoint", "", "custom S3 API URL")
@@ -67,6 +79,9 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 		return o, fmt.Errorf("Cannot read configuration file: %s", file)
 	}
 	// Environment is fallback only, then CLI flags win (including explicit false/empty).
+	if c.Password == "" {
+		c.Password = getenv("S3DRIVE_PASSWORD")
+	}
 	if c.AccessKeyID == "" {
 		c.AccessKeyID = getenv("AWS_ACCESS_KEY_ID")
 	}
@@ -81,6 +96,7 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 		dst  *string
 		src  string
 	}{
+		{"backend", &c.Backend, input.Backend}, {"host", &c.Host, input.Host}, {"username", &c.Username, input.Username}, {"password", &c.Password, input.Password}, {"path", &c.Path, input.Path}, {"key-file", &c.KeyFile, input.KeyFile}, {"known-hosts-file", &c.KnownHostsFile, input.KnownHostsFile}, {"tls-mode", &c.TLSMode, input.TLSMode}, {"ca-cert", &c.CACert, input.CACert},
 		{"bucket", &c.Bucket, input.Bucket}, {"region", &c.Region, input.Region}, {"endpoint", &c.Endpoint, input.Endpoint}, {"access-key-id", &c.AccessKeyID, input.AccessKeyID}, {"secret-access-key", &c.SecretAccessKey, input.SecretAccessKey}, {"session-token", &c.SessionToken, input.SessionToken}, {"drive", &c.Drive, input.Drive},
 	} {
 		if seen[f.name] {
@@ -93,8 +109,33 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	if seen["force-path-style"] {
 		c.ForcePathStyle = &pathStyle
 	}
-	o.Config, err = validateConfig(c)
-	return o, err
+	if seen["port"] {
+		c.Port = input.Port
+	}
+	if seen["allow-unknown-host-key"] {
+		c.AllowUnknownHostKey = allowUnknownHostKey
+	}
+	if seen["allow-self-signed-cert"] {
+		c.AllowSelfSignedCert = allowSelfSignedCert
+	}
+	c, err = validateConfig(c)
+	if err != nil {
+		return o, err
+	}
+	// Local trust and key paths are relative to the selected configuration file.
+	for _, p := range []*string{&c.KeyFile, &c.KnownHostsFile, &c.CACert} {
+		if *p != "" {
+			if !filepath.IsAbs(*p) {
+				*p = filepath.Join(filepath.Dir(file), *p)
+			}
+			*p, err = filepath.Abs(*p)
+			if err != nil {
+				return o, errors.New("Cannot resolve local key or certificate file path.")
+			}
+		}
+	}
+	o.Config = c
+	return o, nil
 }
 
 func digest(v any) string {
@@ -104,6 +145,9 @@ func digest(v any) string {
 }
 func mountIdentity(c Config) string { return digest(c) }
 func cacheIdentity(c Config) string {
+	if c.Backend == "sftp" || c.Backend == "ftps" {
+		return digest([]any{c.Backend, c.Host, c.Port, c.Username, c.Path, c.Drive, c.TLSMode})
+	}
 	// Preserve the v2 cache location for existing users. Changing path style or mode does not change S3 object identity.
 	identity := c.Bucket + "\x00" + c.Region + "\x00" + c.Drive + "\x00" + c.AccessKeyID
 	if c.Endpoint != "" {
@@ -113,12 +157,20 @@ func cacheIdentity(c Config) string {
 	return hex.EncodeToString(h[:16])
 }
 
-const usage = `S3Drive [--config FILE] [--bucket NAME] [--endpoint URL]
+const usage = `S3Drive [--config FILE] [--backend s3|sftp|ftps]
+  S3: [--bucket NAME] [--endpoint URL] [--region REGION]
+  SFTP/FTPS: [--host HOST] [--port PORT] [--username USER]
+             [--password PASSWORD] [--path DIRECTORY]
+  SFTP: [--key-file FILE] [--known-hosts-file FILE]
+        [--allow-unknown-host-key=true]
+  FTPS: [--tls-mode explicit|implicit]
+  S3/FTPS: [--ca-cert FILE] [--allow-self-signed-cert=true]
   [--region REGION] [--drive S:] [--read-only=false]
   [--force-path-style=false] [--access-key-id ID]
   [--secret-access-key KEY] [--session-token TOKEN]
   [--check-config] [--help] [--version]
 
 Default: s3-drive.json next to the executable; S:; read-only.
-CLI flags override JSON. AWS credential environment variables are fallbacks.
+CLI flags override JSON. AWS credential environment variables and
+S3DRIVE_PASSWORD are fallbacks. TLS and SSH verification default to enabled.
 Prefer a private JSON file or environment over command-line secrets.`

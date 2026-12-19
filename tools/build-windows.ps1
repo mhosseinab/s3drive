@@ -26,7 +26,10 @@ function Assert-CLI([string[]]$Arguments, [int]$ExpectedCode, [string]$ExpectedT
 Assert-CLI @('--version') 0 $Version
 Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--endpoint=https://s3.example.test','--read-only=false') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--bucket=bad/bucket','--access-key-id=fake','--secret-access-key=fake') 1 'valid S3 bucket'
-Copy-Item s3-drive.example.json dist/s3-drive.example.json -Force
+Assert-CLI @('--check-config','--backend=sftp','--host=files.example.test','--username=demo','--password=fake') 0 'Configuration is valid.'
+Assert-CLI @('--check-config','--backend=ftps','--host=files.example.test','--username=demo','--password=fake','--tls-mode=implicit','--allow-self-signed-cert=true') 0 'Configuration is valid.'
+Assert-CLI @('--check-config','--backend=ftp') 1 'Backend must be'
+Copy-Item s3-drive.example.json,sftp.example.json,ftps.example.json -Destination dist -Force
 Push-Location dist
 try {
     $hash = (Get-FileHash S3Drive.exe -Algorithm SHA256).Hash.ToLowerInvariant()

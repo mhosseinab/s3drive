@@ -1,0 +1,12 @@
+{
+  "backend": "sftp",
+  "host": "files.example.com",
+  "port": 22,
+  "username": "YOUR_USERNAME",
+  "password": "YOUR_PASSWORD",
+  "path": "/files",
+  "known_hosts_file": "known_hosts",
+  "allow_unknown_host_key": false,
+  "drive": "S:",
+  "read_only": true
+}

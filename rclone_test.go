@@ -11,7 +11,7 @@ func TestRcloneEnvironmentAndArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := envFor(o.Config, []string{"AWS_PROFILE=unsafe", "rclone_config=unsafe", "PATH=keep"})
+	env := envFor(o.Config, []string{"AWS_PROFILE=unsafe", "rclone_config=unsafe", "PATH=keep"}, "")
 	for _, v := range []string{"PATH=keep", "RCLONE_CONFIG_S3DRIVE_PROVIDER=Other", "RCLONE_CONFIG_S3DRIVE_FORCE_PATH_STYLE=true", "RCLONE_CONFIG_S3DRIVE_ENDPOINT=https://s3.example.test"} {
 		if !slices.Contains(env, v) {
 			t.Fatal("missing", v)
