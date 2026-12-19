@@ -112,7 +112,7 @@ func run(c Config) error {
 			return fmt.Errorf("Drive did not appear in time.\nLog: %s", logPath)
 		case <-ticker.C:
 			if driveUsed(c.Drive) {
-				status(stageReady)
+				closeStatus()
 				openDrive(c.Drive)
 				ticker.Stop()
 				deadline.Stop()

@@ -14,8 +14,8 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 
 ### Windows connection window
 
-- On Windows 10 and 11, launch with a valid JSON configuration. Check the bucket, drive letter and access mode.
-- Check the four connection stages and the connected state. Test on a fresh machine and with cached dependencies.
-- Confirm Open drive launches File Explorer. Confirm Hide window and the title-bar close button leave the mount active, including if clicked during setup.
-- Verify buttons can be reached with Tab and activated using Space; check rendering at 100%, 125%, 150% and 200% Windows display scaling.
-- Verify a failed connection still reports its error after the status window is hidden.
+- On Windows 10 and 11, launch with valid JSON configuration. Verify that only the app name, configured drive letter, current connection stage and progress bar are shown. No bucket name or credentials appear in the status window.
+- Check the four connection stages on a fresh machine and with cached dependencies.
+- Verify the window disappears automatically when the drive is ready and File Explorer opens. The mount remains active without a persistent window.
+- Check rendering at 100%, 125%, 150% and 200% Windows display scaling.
+- Verify a failed connection closes the progress window and reports the error.

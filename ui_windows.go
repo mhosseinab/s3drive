@@ -19,11 +19,9 @@ const (
 	stageDriver
 	stageAccess
 	stageMount
-	stageReady
 )
 
-var stageTitles = [...]string{"Checking required software", "Preparing Windows filesystem driver", "Checking bucket access", "Mounting your drive", "Drive connected"}
-var stageDetails = [...]string{"Downloading verified dependencies if needed.", "Approve the Windows installation prompt if requested.", "Verifying your credentials and network connection.", "Preparing your files in File Explorer.", "Your files are available in File Explorer."}
+var stageTitles = [...]string{"Checking required software...", "Preparing Windows filesystem driver...", "Checking bucket access...", "Mounting your drive..."}
 
 type winMsg struct {
 	Hwnd           uintptr
@@ -49,12 +47,6 @@ type windowClass struct {
 	Instance, Icon, Cursor, Background uintptr
 	Menu, Name                         *uint16
 	SmallIcon                          uintptr
-}
-type drawItem struct {
-	Type, ID, Item, Action, State uint32
-	Window, DC                    uintptr
-	Rect                          uiRect
-	Data                          uintptr
 }
 
 var gdi32 = syscall.NewLazyDLL("gdi32.dll")
@@ -92,7 +84,7 @@ func (c uiCanvas) rounded(r uiRect, radius int, hex uint32) {
 	selectObject.Call(c.dc, oldPen)
 	selectObject.Call(c.dc, old)
 }
-func (c uiCanvas) text(r uiRect, s string, size, weight int, hex uint32, center bool) {
+func (c uiCanvas) text(r uiRect, s string, size, weight int, hex uint32) {
 	font, _, _ := gdi32.NewProc("CreateFontW").Call(uintptr(-c.px(size)), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(utf("Segoe UI"))))
 	if font != 0 {
 		old, _, _ := gdi32.NewProc("SelectObject").Call(c.dc, font)
@@ -102,9 +94,6 @@ func (c uiCanvas) text(r uiRect, s string, size, weight int, hex uint32, center 
 	gdi32.NewProc("SetBkMode").Call(c.dc, 1)
 	gdi32.NewProc("SetTextColor").Call(c.dc, color(hex))
 	flags := uintptr(0x20 | 0x04 | 0x800 | 0x8000) // single line, centered vertically, literal ampersands, ellipsis
-	if center {
-		flags |= 1
-	}
 	user32.NewProc("DrawTextW").Call(c.dc, uintptr(unsafe.Pointer(utf(s))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), flags)
 }
 
@@ -114,96 +103,21 @@ const (
 	uiMuted      uint32 = 0x536779
 	uiAccent     uint32 = 0x087d82
 	uiBorder     uint32 = 0xdce5eb
-	uiWhite      uint32 = 0xffffff
 )
 
 func (c uiCanvas) render(cfg Config, stage int, icon uintptr) {
-	c.fill(c.rect(0, 0, 520, 438), uiBackground)
+	c.fill(c.rect(0, 0, 380, 150), uiBackground)
 	if icon != 0 {
-		user32.NewProc("DrawIconEx").Call(c.dc, uintptr(c.px(24)), uintptr(c.px(22)), icon, uintptr(c.px(46)), uintptr(c.px(46)), 0, 0, 3)
+		user32.NewProc("DrawIconEx").Call(c.dc, uintptr(c.px(24)), uintptr(c.px(23)), icon, uintptr(c.px(40)), uintptr(c.px(40)), 0, 0, 3)
 	}
-	c.text(c.rect(82, 20, 410, 30), "S3Drive", 26, 600, uiInk, false)
-	c.text(c.rect(83, 51, 410, 22), "Cloud storage, right in File Explorer", 14, 400, uiMuted, false)
-	c.rounded(c.rect(24, 92, 472, 91), 16, uiBorder)
-	c.rounded(c.rect(25, 93, 470, 89), 15, uiWhite)
-	c.rounded(c.rect(38, 109, 66, 56), 12, 0xe0f3f2)
-	c.text(c.rect(38, 109, 66, 56), cfg.Drive, 26, 600, uiAccent, true)
-	c.text(c.rect(119, 103, 360, 21), "S3 BUCKET", 11, 600, uiMuted, false)
-	c.text(c.rect(119, 124, 360, 27), cfg.Bucket, 20, 600, uiInk, false)
-	access := "Read-only access"
-	if cfg.ReadOnly != nil && !*cfg.ReadOnly {
-		access = "Read & write access"
-	}
-	c.text(c.rect(119, 151, 360, 22), access, 13, 400, uiMuted, false)
-	c.text(c.rect(24, 198, 472, 28), stageTitles[stage], 20, 600, uiInk, false)
-	c.text(c.rect(24, 227, 472, 24), stageDetails[stage], 13, 400, uiMuted, false)
-	c.rounded(c.rect(24, 264, 472, 7), 7, uiBorder)
-	width := 472 * stage / stageReady
-	if width > 0 {
-		c.rounded(c.rect(24, 264, width, 7), 7, uiAccent)
-	}
-	labels := []string{"Software", "Driver", "Bucket access", "Mount"}
-	for i, label := range labels {
-		x := 24 + i*118
-		dot := uiBorder
-		ink := uiMuted
-		mark := string(rune('1' + i))
-		if i < stage {
-			dot = uiAccent
-			ink = uiInk
-			mark = "✓"
-		} else if i == stage {
-			dot = 0xb6e5e3
-			ink = uiAccent
-		}
-		c.rounded(c.rect(x, 289, 24, 24), 24, dot)
-		markColor := uiInk
-		if i < stage {
-			markColor = uiWhite
-		}
-		c.text(c.rect(x, 289, 24, 24), mark, 13, 600, markColor, true)
-		c.text(c.rect(x, 319, 118, 20), label, 13, 500, ink, false)
-	}
-	c.fill(c.rect(24, 355, 472, 1), uiBorder)
-	footer := "You can hide this window while connecting."
-	if stage == stageReady {
-		footer = "Hiding this window keeps the drive mounted."
-	}
-	c.text(c.rect(24, 368, 472, 20), footer, 13, 400, uiMuted, false)
+	c.text(c.rect(78, 20, 278, 29), "S3Drive", 24, 600, uiInk)
+	c.text(c.rect(79, 49, 277, 20), "Connecting drive "+cfg.Drive, 14, 400, uiMuted)
+	c.text(c.rect(24, 82, 332, 24), stageTitles[stage], 14, 400, uiInk)
+	c.rounded(c.rect(24, 118, 332, 6), 6, uiBorder)
+	c.rounded(c.rect(24, 118, 332*(stage+1)/(stageMount+2), 6), 6, uiAccent)
 }
 
-func (c uiCanvas) button(d *drawItem, title string, primary bool) {
-	bg, fg := uint32(uiWhite), uint32(uiInk)
-	if primary {
-		bg, fg = uiAccent, uiWhite
-	}
-	if d.State&1 != 0 {
-		if primary {
-			bg = 0x06666a
-		} else {
-			bg = 0xe3ebef
-		}
-	}
-	c.fill(d.Rect, uiBackground)
-	c.rounded(d.Rect, 9, uiBorder)
-	inner := d.Rect
-	inner.Left++
-	inner.Top++
-	inner.Right--
-	inner.Bottom--
-	c.rounded(inner, 8, bg)
-	c.text(d.Rect, title, 14, 600, fg, true)
-	if d.State&0x10 != 0 {
-		r := d.Rect
-		r.Left += 3
-		r.Top += 3
-		r.Right -= 3
-		r.Bottom -= 3
-		user32.NewProc("DrawFocusRect").Call(c.dc, uintptr(unsafe.Pointer(&r)))
-	}
-}
-
-// Closing or hiding this window never terminates the mount process.
+// The status window closes automatically when the drive is ready.
 func progressWindow(cfg Config) (func(int), func()) {
 	updates := make(chan int, 8)
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -233,7 +147,6 @@ func progressWindow(cfg Config) (func(int), func()) {
 		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
 		def := user32.NewProc("DefWindowProcW")
 		show := user32.NewProc("ShowWindow")
-		var openButton uintptr
 		callback := syscall.NewCallback(func(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			switch msg {
 			case 0x14: // WM_ERASEBKGND: paint the whole client area ourselves.
@@ -246,34 +159,6 @@ func progressWindow(cfg Config) (func(int), func()) {
 				}
 				user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 				return 0
-			case 0x2b: // WM_DRAWITEM: native keyboard-accessible owner-drawn buttons.
-				if lParam != 0 {
-					var item drawItem
-					read, _, _ := kernel32.NewProc("ReadProcessMemory").Call(^uintptr(0), lParam, uintptr(unsafe.Pointer(&item)), unsafe.Sizeof(item), 0)
-					if read == 0 {
-						break
-					}
-					d := &item
-					title := "Hide window"
-					if d.ID == 101 {
-						title = "Open drive"
-					}
-					uiCanvas{dc: d.DC, dpi: dpi}.button(d, title, d.ID == 101)
-					return 1
-				}
-			case 0x111: // WM_COMMAND
-				if wParam>>16 == 0 {
-					switch wParam & 0xffff {
-					case 101:
-						if stage == stageReady {
-							openDrive(cfg.Drive)
-						}
-						return 0
-					case 102:
-						hidden = true
-						return 0
-					}
-				}
 			case 0x10: // WM_CLOSE
 				hidden = true
 				return 0
@@ -289,8 +174,8 @@ func progressWindow(cfg Config) (func(int), func()) {
 			return
 		}
 		defer user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(name)), instance)
-		const style = 0x02ca0000 // clip children, caption, system menu, minimize button; fixed size
-		r := scale.rect(0, 0, 520, 438)
+		const style = 0x00c00000 // caption only; no interactive window controls
+		r := scale.rect(0, 0, 380, 150)
 		user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 		w, h := r.Right-r.Left, r.Bottom-r.Top
 		var work uiRect
@@ -306,17 +191,9 @@ func progressWindow(cfg Config) (func(int), func()) {
 			return
 		}
 		defer user32.NewProc("DestroyWindow").Call(hwnd)
-		makeButton := func(id, x int, title string) uintptr {
-			b, _, _ := create.Call(0, uintptr(unsafe.Pointer(utf("BUTTON"))), uintptr(unsafe.Pointer(utf(title))), 0x4001000b, uintptr(scale.px(x)), uintptr(scale.px(394)), uintptr(scale.px(116)), uintptr(scale.px(32)), hwnd, uintptr(id), instance, 0)
-			return b
-		}
-		openButton = makeButton(101, 380, "Open drive")
-		hideButton := makeButton(102, 254, "Hide window")
-		show.Call(hideButton, 5)
 		show.Call(hwnd, 5)
 		user32.NewProc("UpdateWindow").Call(hwnd)
 		peek := user32.NewProc("PeekMessageW")
-		dialog := user32.NewProc("IsDialogMessageW")
 		translate := user32.NewProc("TranslateMessage")
 		dispatch := user32.NewProc("DispatchMessageW")
 		ticker := time.NewTicker(30 * time.Millisecond)
@@ -326,11 +203,8 @@ func progressWindow(cfg Config) (func(int), func()) {
 			case <-stop:
 				return
 			case v := <-updates:
-				if v >= stageSoftware && v <= stageReady {
+				if v >= stageSoftware && v <= stageMount {
 					stage = v
-					if v == stageReady {
-						show.Call(openButton, 5)
-					}
 					user32.NewProc("InvalidateRect").Call(hwnd, 0, 0)
 				}
 			case <-ticker.C:
@@ -343,11 +217,8 @@ func progressWindow(cfg Config) (func(int), func()) {
 					if m.Message == 0x12 {
 						return
 					}
-					handled, _, _ := dialog.Call(hwnd, uintptr(unsafe.Pointer(&m)))
-					if handled == 0 {
-						translate.Call(uintptr(unsafe.Pointer(&m)))
-						dispatch.Call(uintptr(unsafe.Pointer(&m)))
-					}
+					translate.Call(uintptr(unsafe.Pointer(&m)))
+					dispatch.Call(uintptr(unsafe.Pointer(&m)))
 				}
 			}
 		}
