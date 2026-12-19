@@ -11,3 +11,11 @@ Use a disposable bucket and test-only least-privilege credentials. Never test de
 - Verify the release SHA256SUMS.txt against the downloaded EXE. Inspect CI and release job outcomes.
 
 Automated CI does not mount a real bucket or install a filesystem driver. Record manual results before recommending production use.
+
+### Windows connection window
+
+- On Windows 10 and 11, launch with valid JSON configuration. Verify that only the app name, configured drive letter, current connection stage and progress bar are shown. No bucket name or credentials appear in the status window.
+- Check the four connection stages on a fresh machine and with cached dependencies.
+- Verify the window disappears automatically when the drive is ready and File Explorer opens. The mount remains active without a persistent window.
+- Check rendering at 100%, 125%, 150% and 200% Windows display scaling.
+- Verify a failed connection closes the progress window and reports the error.
