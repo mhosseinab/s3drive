@@ -25,3 +25,9 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 - Mount SFTP using a password and an unencrypted private key, including a non-default port and remote path. Verify a missing or mismatched SSH host key fails by default; test deliberate opt-out separately.
 - Mount explicit FTPS on port 21 and implicit FTPS on port 990. Verify a valid certificate, a trusted custom CA, rejection of an untrusted certificate by default, and deliberate verification opt-out. Repeat for HTTPS S3. Never use production passwords for insecure trust tests.
 - Verify both list probe and mount use the same trust settings. Exercise read-only and writable mounts and cache isolation between all three backends.
+
+### Support diagnostics
+
+- Run `S3Drive.exe --diagnostics` with and without a valid configuration, during an active mount and after a failed transfer. Confirm Explorer selects the ZIP, all available log snapshots and system metadata are present, and no config, key or cache file is included.
+- Export to a new explicit path, confirm existing files are not overwritten, and verify a mount remains active. Check missing log directory and unreadable log reporting.
+- Verify `--debug` enables verbose rclone logs on a new mount, then export again. Do not interrupt pending uploads.

@@ -29,6 +29,16 @@ Assert-CLI @('--check-config','--bucket=bad/bucket','--access-key-id=fake','--se
 Assert-CLI @('--check-config','--backend=sftp','--host=files.example.test','--username=demo','--password=fake') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--backend=ftps','--host=files.example.test','--username=demo','--password=fake','--tls-mode=implicit','--allow-self-signed-cert=true') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--backend=ftp') 1 'Backend must be'
+$supportZip = Join-Path $env:TEMP "s3drive-support-$([guid]::NewGuid()).zip"
+try {
+    Assert-CLI @('--diagnostics', ('--diagnostics-output="' + $supportZip + '"')) 0 'Diagnostics saved to:'
+    if (-not (Test-Path -LiteralPath $supportZip)) { throw 'Diagnostics ZIP missing' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($supportZip)
+    try {
+        if (-not $archive.GetEntry('diagnostics.txt')) { throw 'Diagnostics report missing' }
+    } finally { $archive.Dispose() }
+} finally { Remove-Item -LiteralPath $supportZip -Force -ErrorAction SilentlyContinue }
 Copy-Item s3-drive.example.json,sftp.example.json,ftps.example.json -Destination dist -Force
 Push-Location dist
 try {

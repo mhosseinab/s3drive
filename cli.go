@@ -17,6 +17,8 @@ var version = "dev"
 type options struct {
 	Config               Config
 	Help, Version, Check bool
+	Diagnostics, Debug   bool
+	DiagnosticsOutput    string
 }
 
 // Explicit CLI flags override JSON. An absent default file is allowed for CLI-only use.
@@ -53,6 +55,9 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	fs.BoolVar(&o.Help, "help", false, "show usage")
 	fs.BoolVar(&o.Version, "version", false, "show version")
 	fs.BoolVar(&o.Check, "check-config", false, "validate configuration without connecting")
+	fs.BoolVar(&o.Diagnostics, "diagnostics", false, "export support logs to a ZIP without mounting")
+	fs.StringVar(&o.DiagnosticsOutput, "diagnostics-output", "", "optional destination ZIP path")
+	fs.BoolVar(&o.Debug, "debug", false, "enable verbose rclone logging for this mount")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			o.Help = true
@@ -65,6 +70,12 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	}
 	if o.Help || o.Version {
 		return o, nil
+	}
+	if o.Diagnostics {
+		return o, nil // Export must work even when configuration is absent or invalid.
+	}
+	if o.DiagnosticsOutput != "" {
+		return o, errors.New("--diagnostics-output requires --diagnostics.")
 	}
 	seen := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
@@ -168,7 +179,8 @@ const usage = `S3Drive [--config FILE] [--backend s3|sftp|ftps]
   [--region REGION] [--drive S:] [--read-only=false]
   [--force-path-style=false] [--access-key-id ID]
   [--secret-access-key KEY] [--session-token TOKEN]
-  [--check-config] [--help] [--version]
+  [--check-config] [--help] [--version] [--debug]
+  --diagnostics [--diagnostics-output FILE]
 
 Default: s3-drive.json next to the executable; S:; read-only.
 CLI flags override JSON. AWS credential environment variables and
