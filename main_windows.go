@@ -31,10 +31,20 @@ func entry() int {
 		report(usage, false)
 	case o.Version:
 		report(version, false)
+	case o.Diagnostics:
+		path, err := exportDiagnostics(o.DiagnosticsOutput)
+		if err != nil {
+			report("Cannot export diagnostics: "+err.Error(), true)
+			return 1
+		}
+		if o.DiagnosticsOutput == "" {
+			revealDiagnostics(path)
+		}
+		report("Diagnostics saved to:\n"+path+"\n\nLogs may contain private file names and server details. Share privately.", false)
 	case o.Check:
 		report("Configuration is valid.", false)
 	default:
-		if err := run(o.Config); err != nil {
+		if err := run(o.Config, o.Debug); err != nil {
 			report(err.Error(), true)
 			return 1
 		}

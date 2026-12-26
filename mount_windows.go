@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-func run(c Config) error {
+func run(c Config, debug bool) (runErr error) {
 	var e error
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {
@@ -23,6 +24,27 @@ func run(c Config) error {
 	if e = os.MkdirAll(base, 0700); e != nil {
 		return e
 	}
+	logs := filepath.Join(base, "logs")
+	if e = os.MkdirAll(logs, 0700); e != nil {
+		return e
+	}
+	launcherFile, e := os.CreateTemp(logs, "launcher-*.log")
+	if e != nil {
+		return e
+	}
+	defer launcherFile.Close()
+	logger := log.New(launcherFile, "", log.LstdFlags|log.LUTC|log.Lmicroseconds)
+	logger.Printf("start version=%s backend=%s drive=%s read_only=%t debug=%t", version, c.Backend, c.Drive, *c.ReadOnly, debug)
+	if free, total, ok := diskSpace(base); ok {
+		logger.Printf("cache volume free_bytes=%d total_bytes=%d", free, total)
+	}
+	defer func() {
+		if runErr != nil {
+			logger.Printf("failure: %s", redactKnownSecrets(runErr.Error(), c))
+		} else {
+			logger.Print("launcher finished")
+		}
+	}()
 	// The cache identity is stable across secret and token refresh; endpoint and bucket remain isolated.
 	id := cacheIdentity(c)
 	name := `Local\S3Drive-` + mountIdentity(c)
@@ -48,8 +70,12 @@ func run(c Config) error {
 	if busy || driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s is already in use. Choose another drive letter.", c.Drive)
 	}
-	status, closeStatus := progressWindow(c)
+	updateStatus, closeStatus := progressWindow(c)
 	defer closeStatus()
+	status := func(stage int) {
+		logger.Print(stageTitles[stage])
+		updateStatus(stage)
+	}
 	status(stageSoftware)
 	// Separate installation lock prevents races between different buckets.
 	unlock, _, e := acquireMutex(`Local\OneClickS3Drive-Install`, 0xffffffff)
@@ -84,15 +110,12 @@ func run(c Config) error {
 	if *c.ReadOnly {
 		cache += "-ro"
 	}
-	logs := filepath.Join(base, "logs")
-	if e = os.MkdirAll(logs, 0700); e != nil {
-		return e
-	}
 	logPath := filepath.Join(logs, id+".log")
+	logger.Printf("rclone log: %s", filepath.Base(logPath))
 	status(stageAccess)
 	// Validate list access to the configured remote, not the whole account.
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	probe := command(ctx, rclone, probeArgs(c, logPath)...)
+	probe := command(ctx, rclone, diagnosticLogLevel(probeArgs(c, logPath), debug)...)
 	probe.Env = env
 	probe.Stdout = io.Discard
 	probe.Stderr = io.Discard
@@ -104,7 +127,7 @@ func run(c Config) error {
 	if driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s became occupied. Choose another letter.", c.Drive)
 	}
-	args := mountArgs(c, cache, logPath)
+	args := diagnosticLogLevel(mountArgs(c, cache, logPath), debug)
 	status(stageMount)
 	p := command(context.Background(), rclone, args...)
 	p.Env = env
@@ -127,6 +150,7 @@ func run(c Config) error {
 			return fmt.Errorf("Drive did not appear in time.\nLog: %s", logPath)
 		case <-ticker.C:
 			if driveUsed(c.Drive) {
+				logger.Print("drive mounted; opening Explorer")
 				closeStatus()
 				openDrive(c.Drive)
 				ticker.Stop()

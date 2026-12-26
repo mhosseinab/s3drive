@@ -117,6 +117,20 @@ Precedence is explicit CLI flags > values in JSON > credential environment fallb
 
 The GUI executable opens Explorer on a successful mount. Diagnostic CLI options use redirected output or the parent console when available; Windows shells may return before a GUI process exits. Use `Start-Process -Wait -PassThru` for automation that needs the exit code. Normal mounting keeps the launcher alive for the lifetime of rclone.
 
+## Support diagnostics
+
+After a failed transfer or mount, open a command prompt in the EXE folder and run:
+
+```powershell
+.\S3Drive.exe --diagnostics
+```
+
+This saves a timestamped ZIP in the Windows temporary directory and selects it in File Explorer. Send it privately to support. It works without a valid JSON configuration and while a drive is mounted; it does not reconnect, install dependencies, unmount or delete cached uploads. To choose a new output file explicitly, use `--diagnostics --diagnostics-output C:\Temp\support.zip` (parent directory must exist; existing files are not overwritten).
+
+The archive contains complete snapshots of available launcher and rclone logs plus the launcher version, Windows build, dependency detection and available cache-volume space. Missing or incomplete logs are recorded in `diagnostics.txt`. Configuration, environment variables, private key files and cached data are not collected. Raw rclone logs may still contain private filenames, server information or sensitive material; review before sharing, and never post publicly.
+
+If support needs more detail, start a new mount with `--debug` (ordinary double-click mounts use normal logging), reproduce the problem, then export diagnostics again. Do not stop a writable mount with pending uploads just to enable debug logging.
+
 ## Operations and security
 
 - rclone v1.76.1 and WinFsp v2.1 are pinned to specific upstream releases and SHA-256 digests. Only the exact rclone archive member is extracted. The versioned dependency cache is private to the Windows user by default; existing binaries in that cache are trusted on subsequent runs.
