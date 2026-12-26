@@ -107,6 +107,9 @@ Relative key, certificate and known-hosts paths are resolved relative to the sel
 .\S3Drive.exe --check-config --config C:\Private\storage.json
 .\S3Drive.exe --config C:\Private\sftp.json --drive T:
 .\S3Drive.exe --backend ftps --host files.example.com --username demo --tls-mode implicit --path /files
+.\S3Drive.exe --diagnostics
+.\S3Drive.exe --diagnostics --diagnostics-output "C:\Temp\support.zip"
+.\S3Drive.exe --debug
 .\S3Drive.exe --help
 .\S3Drive.exe --version
 ```
@@ -119,17 +122,43 @@ The GUI executable opens Explorer on a successful mount. Diagnostic CLI options 
 
 ## Support diagnostics
 
-After a failed transfer or mount, open a command prompt in the EXE folder and run:
+After a failed transfer (for example, Windows error `0x8007045D`) or mount, collect a support ZIP before restarting or disconnecting the drive.
+
+| Flag | Description |
+| --- | --- |
+| `--diagnostics` | Export all available launcher and rclone log snapshots and system metadata to a ZIP without mounting or disconnecting. |
+| `--diagnostics-output FILE` | Choose the ZIP destination. Requires `--diagnostics`; the parent directory must exist and existing files are not overwritten. |
+| `--debug` | Enable verbose rclone logging for a new mount. Off by default. |
+
+### Collect logs after an error
+
+Open a terminal in the folder containing `S3Drive.exe` and run:
 
 ```powershell
 .\S3Drive.exe --diagnostics
 ```
 
-This saves a timestamped ZIP in the Windows temporary directory and selects it in File Explorer. Send it privately to support. It works without a valid JSON configuration and while a drive is mounted; it does not reconnect, install dependencies, unmount or delete cached uploads. To choose a new output file explicitly, use `--diagnostics --diagnostics-output C:\Temp\support.zip` (parent directory must exist; existing files are not overwritten).
+A timestamped ZIP is saved in the Windows temporary directory and selected in File Explorer. Send this ZIP privately to support. No valid configuration or active connection is required. The command can also run while the drive is mounted and does not interrupt transfers or delete cached uploads.
 
-The archive contains complete snapshots of available launcher and rclone logs plus the launcher version, Windows build, dependency detection and available cache-volume space. Missing or incomplete logs are recorded in `diagnostics.txt`. Configuration, environment variables, private key files and cached data are not collected. Raw rclone logs may still contain private filenames, server information or sensitive material; review before sharing, and never post publicly.
+To save the ZIP to a specific location:
 
-If support needs more detail, start a new mount with `--debug` (ordinary double-click mounts use normal logging), reproduce the problem, then export diagnostics again. Do not stop a writable mount with pending uploads just to enable debug logging.
+```powershell
+.\S3Drive.exe --diagnostics --diagnostics-output "C:\Temp\support.zip"
+```
+
+### Reproduce a problem with verbose logging
+
+Start a **new mount** with debug logging:
+
+```powershell
+.\S3Drive.exe --debug
+```
+
+Reproduce the error, then run `--diagnostics` in another terminal. If a custom configuration is needed, use `--config FILE --debug` when mounting. Debug mode does not change logging on an already running mount. Do not stop a writable mount with pending uploads just to enable debug logging.
+
+The archive contains complete snapshots of available launcher and rclone logs, the launcher version, Windows build, dependency detection and available cache-volume space. Missing or incomplete logs are recorded in `diagnostics.txt`.
+
+Configuration files, environment variables, private key files and cached data are not collected. Existing raw rclone logs may still contain private filenames, server information or sensitive material. Review before sharing and never post publicly.
 
 ## Operations and security
 
@@ -160,11 +189,18 @@ On Windows, `./tools/build-windows.ps1` builds, verifies the embedded icon and s
 
 ## Release process
 
-CI runs on Linux and Windows for pushes and pull requests. A tag push such as `v0.1.0` runs the same matrix. The publish job has `needs: [ci]`, requires successful CI and a version tag reachable from `main`, and rebuilds and smoke-tests its actual release binary before calling `gh release create`. Release assets are the EXE, example JSON and SHA-256 manifest. No personal access token or AWS secret is needed for CI. Enable branch protection for `main` and restrict tag creation in GitHub Settings for stronger repository governance.
+CI runs on Linux and Windows for pushes and pull requests. A version tag push (for example `v0.2.1`) or a push to `main` whose HEAD commit subject is exactly `release: vX.Y.Z` requests a release. The publish job has `needs: [ci]`, requires successful CI and a commit reachable from `main`, and rebuilds and smoke-tests the actual release binary. For a release commit, it creates the version tag at the tested commit only after the build succeeds; existing tags must point to the same commit. It then calls `gh release create`. Ordinary commits and pull requests cannot publish. Release assets are the EXE, all three example JSON files and SHA-256 manifest. No personal access token or AWS secret is needed for CI. Enable branch protection for `main` and restrict tag creation in GitHub Settings for stronger repository governance.
 
 ```bash
-git tag -a v0.1.0 -m 'Initial release'
-git push origin v0.1.0
+git tag -a v0.2.1 -m 'Support diagnostics'
+git push origin v0.2.1
+```
+
+Alternatively, create an explicitly named release commit on `main` (use a new, unused version):
+
+```bash
+git commit --allow-empty -m 'release: v0.2.2'
+git push origin main
 ```
 
 Live mounting against AWS, S3-compatible providers, SFTP and FTPS, WinFsp elevation on a clean Windows machine, writeback recovery and Explorer behavior need manual verification before broad distribution. See [TESTING.md](TESTING.md).

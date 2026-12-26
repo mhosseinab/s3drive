@@ -59,13 +59,16 @@ jobs:
   release:
     name: Publish validated release
     needs: [ci]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && success()
+    if: >-
+      success() && github.event_name == 'push' &&
+      (startsWith(github.ref, 'refs/tags/v') ||
+      (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: v')))
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
       contents: write
     concurrency:
-      group: release-${{ github.ref }}
+      group: release
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -76,24 +79,40 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
-      - name: Verify release tag
+      - name: Verify release version and commit
+        id: release_version
         shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            subject="$(git log -1 --format=%s)"
+            [[ "$subject" =~ ^release:\ v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            TAG="${subject#release: }"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD origin/main
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$(git rev-parse HEAD)" ]]
+          else
+            [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Rebuild and validate release assets
         shell: pwsh
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release_version.outputs.tag }}
         run: ./tools/build-windows.ps1 -Version $env:TAG
       - name: Publish GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release_version.outputs.tag }}
         run: |
           set -euo pipefail
+          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$GITHUB_REF" == "refs/heads/main" ]]
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$(git rev-parse HEAD)"
+          fi
           gh release create "$TAG" dist/S3Drive.exe dist/s3-drive.example.json dist/sftp.example.json dist/ftps.example.json dist/SHA256SUMS.txt --verify-tag --generate-notes --title "$TAG"
