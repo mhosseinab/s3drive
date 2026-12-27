@@ -82,7 +82,13 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	if o.Diagnostics {
 		// Best effort only: exporting logs must work with missing or invalid config.
 		dir := input.CacheDir
-		if dir == "" {
+		cacheDirSet := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "cache-dir" {
+				cacheDirSet = true
+			}
+		})
+		if !cacheDirSet {
 			if data, err := os.ReadFile(file); err == nil {
 				if cfg, err := decodeConfig(data); err == nil {
 					dir = cfg.CacheDir

@@ -41,11 +41,11 @@ func diagnosticsMetadata(base, configuredCacheDir string) string {
 		}
 	}
 	fmt.Fprintf(&b, "Expected rclone: %s\nCached rclone present: %t\nWinFsp detected: %t\n", rcloneVersion, exists(filepath.Join(base, "bin", rcloneVersion+"-"+rcloneSHA[:12], "rclone.exe")), winfspPresent())
-	cachePath := base
+	cachePath := filepath.Join(base, "cache")
 	if configuredCacheDir != "" {
 		cachePath = configuredCacheDir
 	}
-	fmt.Fprintf(&b, "Configured cache root: %s\\n", cachePath)
+	fmt.Fprintf(&b, "Configured cache root: %s\n", cachePath)
 	if isFixedLocalPath(cachePath) {
 		// An unused cache root may not exist yet; query its existing parent.
 		path := cachePath
@@ -60,7 +60,7 @@ func diagnosticsMetadata(base, configuredCacheDir string) string {
 			path = parent
 		}
 		if free, total, ok := diskSpace(path); ok {
-			fmt.Fprintf(&b, "Configured cache volume free bytes: %d\\nConfigured cache volume total bytes: %d\\n", free, total)
+			fmt.Fprintf(&b, "Configured cache volume free bytes: %d\nConfigured cache volume total bytes: %d\n", free, total)
 		} else {
 			fmt.Fprintln(&b, "Configured cache volume space unavailable.")
 		}
