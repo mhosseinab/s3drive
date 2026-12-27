@@ -15,13 +15,14 @@ func alert(s string) {
 }
 
 const (
-	stageSoftware = iota
+	stageUpdate = iota
+	stageSoftware
 	stageDriver
 	stageAccess
 	stageMount
 )
 
-var stageTitles = [...]string{"Checking required software...", "Preparing Windows filesystem driver...", "Checking remote access...", "Mounting your drive..."}
+var stageTitles = [...]string{"Checking for updates...", "Checking required software...", "Preparing Windows filesystem driver...", "Checking remote access...", "Mounting your drive..."}
 
 type winMsg struct {
 	Hwnd           uintptr
@@ -203,7 +204,7 @@ func progressWindow(cfg Config) (func(int), func()) {
 			case <-stop:
 				return
 			case v := <-updates:
-				if v >= stageSoftware && v <= stageMount {
+				if v >= stageUpdate && v <= stageMount {
 					stage = v
 					user32.NewProc("InvalidateRect").Call(hwnd, 0, 0)
 				}

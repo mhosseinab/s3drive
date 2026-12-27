@@ -15,6 +15,28 @@ Mount an Amazon S3 or S3-compatible bucket, SFTP directory or FTPS directory as 
 
 Windows 10/11 x64 is the supported target. The launcher is unsigned, so SmartScreen may prompt. Do not ignore unexpected warnings or install an executable obtained from an untrusted source.
 
+## Automatic updates
+
+Starting with the first updater-enabled release, S3Drive checks the public GitHub repository for a newer stable release when you launch it to mount a drive. If an update is available, it downloads and verifies the EXE against the release SHA-256 manifest (and GitHub's asset digest when available), checks the executable version, replaces the EXE and starts the new version with the same arguments. No administrator access, GitHub login or additional installer is required. The executable directory must be writable.
+
+Your JSON configuration, credentials, trust files and VFS cache are not changed. An already mounted drive is not restarted. There is no background polling or automatic restart during transfers. If GitHub is inaccessible or verification fails, the existing version continues to mount normally. The check/download has a 20-second network budget; local staging and version checks are separately bounded. A previous executable is retained as `S3Drive.exe.previous`; do not remove it while a previous launcher is running. If a rollback fails, the app reports the backup location for manual recovery.
+
+Automatic updates are enabled by default. To disable them, add this optional field to the existing JSON:
+
+```json
+{
+  "auto_update": false
+}
+```
+
+Or disable the check for one launch:
+
+```powershell
+.\S3Drive.exe --auto-update=false
+```
+
+The updater only accepts newer stable version tags and fixed assets from this repository. Development builds, help, version, configuration validation and diagnostics never check for updates. Release checks use HTTPS with normal certificate verification even when remote-storage certificate verification is disabled. SHA-256 checks protect integrity but are not independent publisher signatures; trust in the GitHub repository and release pipeline is required. Older versions without the updater require one final manual EXE replacement.
+
 ## Configuration
 
 ```json
@@ -186,7 +208,7 @@ The second example assumes credentials are provided by the adjacent JSON or AWS 
 
 Precedence is explicit CLI flags > values in JSON > credential environment fallback > defaults. An explicitly selected configuration file must exist; the default file can be absent when flags/environment supply everything. Unknown JSON keys and unsupported flags are rejected. Boolean flags use `=false` rather than a separate `false` argument.
 
-The GUI executable opens Explorer on a successful mount. Diagnostic CLI options use redirected output or the parent console when available; Windows shells may return before a GUI process exits. Use `Start-Process -Wait -PassThru` for automation that needs the exit code. Normal mounting keeps the launcher alive for the lifetime of rclone.
+The GUI executable opens Explorer on a successful mount. Automatic updates are controlled by `auto_update` or `--auto-update=false`. Diagnostic CLI options use redirected output or the parent console when available; Windows shells may return before a GUI process exits. Use `Start-Process -Wait -PassThru` for automation that needs the exit code. Normal mounting keeps the launcher alive for the lifetime of rclone.
 
 ## Support diagnostics
 

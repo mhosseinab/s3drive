@@ -43,3 +43,9 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 - Verify the eight transfer settings are parsed and applied to the mount, with S3 multipart options omitted on SFTP and FTPS. Confirm startup probe timeouts remain bounded.
 - On a disposable local cache volume, disconnect and reconnect the network during a large upload. Verify pending data stays in cache, rclone retries, and the same cache recovers after restart. Check server size/hash where available.
 - Approach the configured free-space target and verify a single warning per low-space episode plus timestamped queue/disk entries in launcher logs. Verify warning does not stop uploads. A full disk can still reject writes; do not test against production content.
+
+### Automatic updates
+
+- CI covers numeric version comparison, opt-out and CLI precedence, checksum and digest rejection, unsafe redirect hosts, invalid PE, rollback, and moving a running Windows test executable aside.
+- Manually install an older updater-enabled version in a writable folder and publish a newer validated stable release. Launch it and confirm the new version starts, JSON and cache are unchanged, and the previous EXE is retained. Verify an already mounted drive is not restarted.
+- Test GitHub unreachable, a locked or read-only install directory, invalid assets, and auto_update=false. The current executable should mount normally on recoverable failures. Verify a failed relaunch restores the original. Do not use production transfers for fault injection.

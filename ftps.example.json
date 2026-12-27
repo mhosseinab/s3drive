@@ -20,5 +20,6 @@
   "low_level_retries": 20,
   "retries_sleep": "10s",
   "timeout": "5m",
-  "connect_timeout": "30s"
+  "connect_timeout": "30s",
+  "auto_update": true
 }

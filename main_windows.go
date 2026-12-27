@@ -44,6 +44,16 @@ func entry() int {
 	case o.Check:
 		report("Configuration is valid.", false)
 	default:
+		if updateEnabled(o.Config) && !driveUsed(o.Config.Drive) && isReleaseVersion(version) {
+			handled, err := updateBeforeMount(exe, o.Config, os.Args[1:])
+			if err != nil {
+				report(err.Error(), true)
+				return 1
+			}
+			if handled {
+				return 0
+			}
+		}
 		if err := run(o.Config, o.Debug); err != nil {
 			report(err.Error(), true)
 			return 1
