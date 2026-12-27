@@ -128,6 +128,14 @@ func run(c Config, debug bool) (runErr error) {
 	if driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s became occupied. Choose another letter.", c.Drive)
 	}
+	logger.Printf("transfer settings: transfers=%d retries=%d low_level_retries=%d retries_sleep=%s timeout=%s connect_timeout=%s", c.Transfers, c.Retries, c.LowLevelRetries, c.RetriesSleep, c.Timeout, c.ConnectTimeout)
+	if c.Backend == "s3" {
+		logger.Printf("S3 multipart: concurrency=%d chunk_size=%s", c.S3UploadConcurrency, c.S3ChunkSize)
+	}
+	var logOffset int64
+	if info, err := os.Stat(logPath); err == nil {
+		logOffset = info.Size()
+	}
 	args := diagnosticLogLevel(mountArgs(c, cache, logPath), debug)
 	status(stageMount)
 	p := command(context.Background(), rclone, args...)
@@ -137,7 +145,7 @@ func run(c Config, debug bool) (runErr error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- p.Wait() }()
-	deadline := time.NewTimer(45 * time.Second)
+	deadline := time.NewTimer(120 * time.Second)
 	defer deadline.Stop()
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
@@ -156,7 +164,7 @@ func run(c Config, debug bool) (runErr error) {
 				openDrive(c.Drive)
 				ticker.Stop()
 				deadline.Stop()
-				e = <-done
+				e = monitorMount(c, cache, logPath, logOffset, logger, done)
 				if e != nil {
 					return fmt.Errorf("Remote drive disconnected unexpectedly.\nLog: %s", logPath)
 				}

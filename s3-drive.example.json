@@ -10,5 +10,13 @@
   "cache_min_free_space": "5G",
   "cache_max_age": "5m",
   "cache_poll_interval": "5s",
-  "write_back": "1s"
+  "write_back": "1s",
+  "transfers": 2,
+  "retries": 10,
+  "low_level_retries": 20,
+  "s3_upload_concurrency": 2,
+  "retries_sleep": "10s",
+  "timeout": "5m",
+  "connect_timeout": "30s",
+  "s3_chunk_size": "16M"
 }
