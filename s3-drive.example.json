@@ -4,5 +4,11 @@
   "access_key_id": "YOUR_ACCESS_KEY",
   "secret_access_key": "YOUR_SECRET_KEY",
   "drive": "S:",
-  "read_only": true
+  "read_only": true,
+  "cache_dir": "",
+  "cache_max_size": "10G",
+  "cache_min_free_space": "5G",
+  "cache_max_age": "5m",
+  "cache_poll_interval": "5s",
+  "write_back": "1s"
 }

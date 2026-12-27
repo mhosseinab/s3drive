@@ -35,9 +35,6 @@ func run(c Config, debug bool) (runErr error) {
 	defer launcherFile.Close()
 	logger := log.New(launcherFile, "", log.LstdFlags|log.LUTC|log.Lmicroseconds)
 	logger.Printf("start version=%s backend=%s drive=%s read_only=%t debug=%t", version, c.Backend, c.Drive, *c.ReadOnly, debug)
-	if free, total, ok := diskSpace(base); ok {
-		logger.Printf("cache volume free_bytes=%d total_bytes=%d", free, total)
-	}
 	defer func() {
 		if runErr != nil {
 			logger.Printf("failure: %s", redactKnownSecrets(runErr.Error(), c))
@@ -69,6 +66,14 @@ func run(c Config, debug bool) (runErr error) {
 	}
 	if busy || driveUsed(c.Drive) {
 		return fmt.Errorf("Drive %s is already in use. Choose another drive letter.", c.Drive)
+	}
+	cache := mountCachePath(c, base)
+	if e = prepareLocalCache(cache, c.Drive); e != nil {
+		return e
+	}
+	logger.Printf("cache path=%s max_size=%s min_free=%s max_age=%s poll=%s write_back=%s", cache, c.CacheMaxSize, c.CacheMinFreeSpace, c.CacheMaxAge, c.CachePollInterval, c.WriteBack)
+	if free, total, ok := diskSpace(cache); ok {
+		logger.Printf("cache volume free_bytes=%d total_bytes=%d", free, total)
 	}
 	updateStatus, closeStatus := progressWindow(c)
 	defer closeStatus()
@@ -106,10 +111,6 @@ func run(c Config, debug bool) (runErr error) {
 		password = strings.TrimSpace(string(out))
 	}
 	env := envFor(c, os.Environ(), password)
-	cache := filepath.Join(base, "cache", id)
-	if *c.ReadOnly {
-		cache += "-ro"
-	}
 	logPath := filepath.Join(logs, id+".log")
 	logger.Printf("rclone log: %s", filepath.Base(logPath))
 	status(stageAccess)

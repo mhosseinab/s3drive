@@ -32,7 +32,7 @@ func entry() int {
 	case o.Version:
 		report(version, false)
 	case o.Diagnostics:
-		path, err := exportDiagnostics(o.DiagnosticsOutput)
+		path, err := exportDiagnostics(o.DiagnosticsOutput, o.DiagnosticsCacheDir)
 		if err != nil {
 			report("Cannot export diagnostics: "+err.Error(), true)
 			return 1
