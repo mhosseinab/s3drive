@@ -108,6 +108,7 @@ func probeArgs(c Config, logPath string) []string {
 
 func mountArgs(c Config, cache, logPath string) []string {
 	args := []string{"mount", remotePath(c), c.Drive, "--config", "NUL", "--network-mode", "--volname", volumeName(c), "--vfs-cache-mode", "full", "--cache-dir", cache, "--vfs-cache-max-size", c.CacheMaxSize, "--vfs-cache-min-free-space", c.CacheMinFreeSpace, "--vfs-cache-max-age", c.CacheMaxAge, "--vfs-cache-poll-interval", c.CachePollInterval, "--vfs-write-back", c.WriteBack, "--dir-cache-time", "30s", "--log-file", logPath, "--log-level", "INFO"}
+	args = append(args, transferArgs(c)...)
 	if *c.ReadOnly {
 		args = append(args, "--read-only")
 	}

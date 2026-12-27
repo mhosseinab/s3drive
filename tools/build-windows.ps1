@@ -31,6 +31,8 @@ Assert-CLI @('--check-config','--backend=ftps','--host=files.example.test','--us
 Assert-CLI @('--check-config','--backend=ftp') 1 'Backend must be'
 Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--cache-max-size=20G','--cache-min-free-space=5G','--cache-max-age=5m','--cache-poll-interval=5s','--write-back=1s') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--cache-poll-interval=0s') 1 'cache_poll_interval'
+Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--transfers=2','--retries=10','--low-level-retries=20','--retries-sleep=10s','--timeout=5m','--connect-timeout=30s','--s3-upload-concurrency=2','--s3-chunk-size=16M') 0 'Configuration is valid.'
+Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--s3-chunk-size=4M') 1 's3_chunk_size'
 $supportZip = Join-Path $env:TEMP "s3drive-support-$([guid]::NewGuid()).zip"
 try {
     Assert-CLI @('--diagnostics', ('--diagnostics-output="' + $supportZip + '"')) 0 'Diagnostics saved to:'

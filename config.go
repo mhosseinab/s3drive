@@ -45,6 +45,15 @@ type Config struct {
 	CacheMaxAge       string `json:"cache_max_age,omitempty"`
 	CachePollInterval string `json:"cache_poll_interval,omitempty"`
 	WriteBack         string `json:"write_back,omitempty"`
+
+	Transfers           int    `json:"transfers,omitempty"`
+	Retries             int    `json:"retries,omitempty"`
+	LowLevelRetries     int    `json:"low_level_retries,omitempty"`
+	S3UploadConcurrency int    `json:"s3_upload_concurrency,omitempty"`
+	RetriesSleep        string `json:"retries_sleep,omitempty"`
+	Timeout             string `json:"timeout,omitempty"`
+	ConnectTimeout      string `json:"connect_timeout,omitempty"`
+	S3ChunkSize         string `json:"s3_chunk_size,omitempty"`
 }
 
 func decodeConfig(data []byte) (Config, error) {
@@ -85,6 +94,9 @@ func validateConfig(c Config) (Config, error) {
 		c.ReadOnly = &ro
 	}
 	if err := validateCache(&c); err != nil {
+		return c, err
+	}
+	if err := validateTransfers(&c); err != nil {
 		return c, err
 	}
 	if c.AllowSelfSignedCert && c.CACert != "" {

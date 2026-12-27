@@ -66,6 +66,14 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	fs.StringVar(&input.CacheMaxAge, "cache-max-age", "", "maximum idle cache age")
 	fs.StringVar(&input.CachePollInterval, "cache-poll-interval", "", "cache cleanup interval")
 	fs.StringVar(&input.WriteBack, "write-back", "", "write-back delay")
+	fs.IntVar(&input.Transfers, "transfers", 0, "transfers (0 selects default)")
+	fs.IntVar(&input.Retries, "retries", 0, "retries (0 selects default)")
+	fs.IntVar(&input.LowLevelRetries, "low-level-retries", 0, "low level retries (0 selects default)")
+	fs.IntVar(&input.S3UploadConcurrency, "s3-upload-concurrency", 0, "s3 upload concurrency (0 selects default)")
+	fs.StringVar(&input.RetriesSleep, "retries-sleep", "", "retries sleep")
+	fs.StringVar(&input.Timeout, "timeout", "", "timeout")
+	fs.StringVar(&input.ConnectTimeout, "connect-timeout", "", "connect timeout")
+	fs.StringVar(&input.S3ChunkSize, "s3-chunk-size", "", "s3 chunk size")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			o.Help = true
@@ -138,11 +146,27 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 		{"cache-max-age", &c.CacheMaxAge, input.CacheMaxAge},
 		{"cache-poll-interval", &c.CachePollInterval, input.CachePollInterval},
 		{"write-back", &c.WriteBack, input.WriteBack},
+		{"retries-sleep", &c.RetriesSleep, input.RetriesSleep},
+		{"timeout", &c.Timeout, input.Timeout},
+		{"connect-timeout", &c.ConnectTimeout, input.ConnectTimeout},
+		{"s3-chunk-size", &c.S3ChunkSize, input.S3ChunkSize},
 		{"bucket", &c.Bucket, input.Bucket}, {"region", &c.Region, input.Region}, {"endpoint", &c.Endpoint, input.Endpoint}, {"access-key-id", &c.AccessKeyID, input.AccessKeyID}, {"secret-access-key", &c.SecretAccessKey, input.SecretAccessKey}, {"session-token", &c.SessionToken, input.SessionToken}, {"drive", &c.Drive, input.Drive},
 	} {
 		if seen[f.name] {
 			*f.dst = f.src
 		}
+	}
+	if seen["transfers"] {
+		c.Transfers = input.Transfers
+	}
+	if seen["retries"] {
+		c.Retries = input.Retries
+	}
+	if seen["low-level-retries"] {
+		c.LowLevelRetries = input.LowLevelRetries
+	}
+	if seen["s3-upload-concurrency"] {
+		c.S3UploadConcurrency = input.S3UploadConcurrency
 	}
 	if seen["read-only"] {
 		c.ReadOnly = &readOnly
@@ -215,6 +239,9 @@ const usage = `S3Drive [--config FILE] [--backend s3|sftp|ftps]
   [--secret-access-key KEY] [--session-token TOKEN]
   [--cache-dir DIR] [--cache-max-size 10G] [--cache-min-free-space 5G]
   [--cache-max-age 5m] [--cache-poll-interval 5s] [--write-back 1s]
+  [--transfers 2] [--retries 10] [--low-level-retries 20]
+  [--retries-sleep 10s] [--timeout 5m] [--connect-timeout 30s]
+  S3: [--s3-upload-concurrency 2] [--s3-chunk-size 16M]
   [--check-config] [--help] [--version] [--debug]
   --diagnostics [--diagnostics-output FILE] [--config FILE] [--cache-dir DIR]
 

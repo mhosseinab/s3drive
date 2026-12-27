@@ -37,3 +37,9 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 - Mount each backend using default cache settings and an alternate fixed local disk. Confirm existing default cache layout is preserved, configured rclone flags are applied, and read-only and writable caches stay isolated.
 - Verify invalid sizes, durations and cache paths fail; reject a network or mounted drive as the cache location. Test a slow upload on a disposable disk with limited space and confirm dirty files are preserved. Do not treat size/free-space targets as hard quotas.
 - Export diagnostics with the same configuration or cache-dir override and check the reported volume and mount log. Complete pending uploads before switching cache roots.
+
+### Resilient transfer settings
+
+- Verify the eight transfer settings are parsed and applied to the mount, with S3 multipart options omitted on SFTP and FTPS. Confirm startup probe timeouts remain bounded.
+- On a disposable local cache volume, disconnect and reconnect the network during a large upload. Verify pending data stays in cache, rclone retries, and the same cache recovers after restart. Check server size/hash where available.
+- Approach the configured free-space target and verify a single warning per low-space episode plus timestamped queue/disk entries in launcher logs. Verify warning does not stop uploads. A full disk can still reject writes; do not test against production content.

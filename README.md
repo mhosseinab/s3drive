@@ -133,6 +133,40 @@ The size and free-space targets are **not hard limits**: open files and pending 
 .\S3Drive.exe --cache-dir "D:\S3DriveCache" --cache-max-size 20G --cache-min-free-space 10G
 ```
 
+### Unstable internet and large uploads
+
+Optional transfer tuning applies to long-lived mounts. Defaults favor fewer parallel uploads and more tolerance of transient network failures.
+
+```json
+{
+  "transfers": 2,
+  "retries": 10,
+  "low_level_retries": 20,
+  "retries_sleep": "10s",
+  "timeout": "5m",
+  "connect_timeout": "30s",
+  "s3_upload_concurrency": 2,
+  "s3_chunk_size": "16M"
+}
+```
+
+| JSON field | CLI option | Default |
+| --- | --- | --- |
+| `transfers` | `--transfers` | 2 |
+| `retries` | `--retries` | 10 |
+| `low_level_retries` | `--low-level-retries` | 20 |
+| `retries_sleep` | `--retries-sleep` | 10s |
+| `timeout` | `--timeout` | 5m |
+| `connect_timeout` | `--connect-timeout` | 30s |
+| `s3_upload_concurrency` | `--s3-upload-concurrency` | 2 |
+| `s3_chunk_size` | `--s3-chunk-size` | 16M |
+
+S3 multipart settings are used only for S3; SFTP and FTPS use the common settings. Integer 0 selects the default; positive limits are 64 for concurrency and 100 for retry counts. S3 chunks must be between 5M and 5G. The startup access probe retains its separate short timeout and retry budget, so it can still fail when the remote is offline. High-level retry count and delay do not override the VFS write-back retry schedule. Failed cached uploads are retried by rclone and can be recovered on subsequent mounts using the same cache and configuration.
+
+For large video batches on an unstable connection, consider a dedicated local disk with at least 70 GiB free, a 50G cache target, a 20G free-space target and 1m cache age. Use smaller batches when space is limited. Keep the existing cache location until pending uploads finish.
+
+During a mount, S3Drive monitors local free space every five seconds, logs observed rclone queue counts and displays a warning below the configured free-space target. It does not block new writes, automatically unmount or delete cache data. The warning is advisory, not hard backpressure. Pending uploads still need enough local storage, and Explorer copy completion is not proof of remote upload completion.
+
 ### CLI examples
 
 ```powershell

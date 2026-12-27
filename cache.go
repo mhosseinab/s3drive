@@ -14,16 +14,24 @@ var cacheSizePattern = regexp.MustCompile(`^([1-9][0-9]*)([KMGT])$`)
 
 // Restrict sizes to positive integral binary units understood by rclone.
 func validCacheSize(s string) bool {
+	_, ok := cacheSizeBytes(s)
+	return ok
+}
+
+func cacheSizeBytes(s string) (uint64, bool) {
 	m := cacheSizePattern.FindStringSubmatch(s)
 	if m == nil {
-		return false
+		return 0, false
 	}
 	n, err := strconv.ParseUint(m[1], 10, 64)
 	if err != nil {
-		return false
+		return 0, false
 	}
 	shift := uint(10 * (strings.Index("KMGT", m[2]) + 1))
-	return n <= uint64(math.MaxInt64)>>shift
+	if n > uint64(math.MaxInt64)>>shift {
+		return 0, false
+	}
+	return n << shift, true
 }
 
 func validateCache(c *Config) error {
