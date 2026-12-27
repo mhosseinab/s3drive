@@ -31,3 +31,9 @@ Automated CI does not mount a real bucket or install a filesystem driver. Record
 - Run `S3Drive.exe --diagnostics` with and without a valid configuration, during an active mount and after a failed transfer. Confirm Explorer selects the ZIP, all available log snapshots and system metadata are present, and no config, key or cache file is included.
 - Export to a new explicit path, confirm existing files are not overwritten, and verify a mount remains active. Check missing log directory and unreadable log reporting.
 - Verify `--debug` enables verbose rclone logs on a new mount, then export again. Do not interrupt pending uploads.
+
+### Configurable VFS cache
+
+- Mount each backend using default cache settings and an alternate fixed local disk. Confirm existing default cache layout is preserved, configured rclone flags are applied, and read-only and writable caches stay isolated.
+- Verify invalid sizes, durations and cache paths fail; reject a network or mounted drive as the cache location. Test a slow upload on a disposable disk with limited space and confirm dirty files are preserved. Do not treat size/free-space targets as hard quotas.
+- Export diagnostics with the same configuration or cache-dir override and check the reported volume and mount log. Complete pending uploads before switching cache roots.

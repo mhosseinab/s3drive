@@ -29,7 +29,7 @@ type windowsVersion struct {
 	ServicePack                         [128]uint16
 }
 
-func diagnosticsMetadata(base string) string {
+func diagnosticsMetadata(base, configuredCacheDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "S3Drive support diagnostics\nCollected (UTC): %s\nLauncher version: %s\nGo runtime: %s\nPlatform: %s/%s\n", time.Now().UTC().Format(time.RFC3339), version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	v := windowsVersion{}
@@ -41,16 +41,38 @@ func diagnosticsMetadata(base string) string {
 		}
 	}
 	fmt.Fprintf(&b, "Expected rclone: %s\nCached rclone present: %t\nWinFsp detected: %t\n", rcloneVersion, exists(filepath.Join(base, "bin", rcloneVersion+"-"+rcloneSHA[:12], "rclone.exe")), winfspPresent())
-	if free, total, ok := diskSpace(base); ok {
-		fmt.Fprintf(&b, "Cache volume free bytes: %d\nCache volume total bytes: %d\n", free, total)
-	} else {
-		fmt.Fprintln(&b, "Cache volume space unavailable.")
+	cachePath := base
+	if configuredCacheDir != "" {
+		cachePath = configuredCacheDir
 	}
+	fmt.Fprintf(&b, "Configured cache root: %s\\n", cachePath)
+	if isFixedLocalPath(cachePath) {
+		// An unused cache root may not exist yet; query its existing parent.
+		path := cachePath
+		for {
+			if _, err := os.Stat(path); err == nil {
+				break
+			}
+			parent := filepath.Dir(path)
+			if parent == path {
+				break
+			}
+			path = parent
+		}
+		if free, total, ok := diskSpace(path); ok {
+			fmt.Fprintf(&b, "Configured cache volume free bytes: %d\\nConfigured cache volume total bytes: %d\\n", free, total)
+		} else {
+			fmt.Fprintln(&b, "Configured cache volume space unavailable.")
+		}
+	} else {
+		fmt.Fprintln(&b, "Configured cache volume is unavailable or not a local fixed disk.")
+	}
+	fmt.Fprintln(&b, "See launcher logs for the effective per-mount cache path and free space at mount time.")
 	fmt.Fprintln(&b, "Configuration, credentials files, environment, keys and cached content are not collected. Existing rclone logs are included as recorded, not guaranteed secret-free.")
 	return b.String()
 }
 
-func exportDiagnostics(output string) (string, error) {
+func exportDiagnostics(output, configuredCacheDir string) (string, error) {
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {
 		return "", fmt.Errorf("Windows LOCALAPPDATA is missing")
@@ -71,7 +93,7 @@ func exportDiagnostics(output string) (string, error) {
 		return "", err
 	}
 	path := f.Name()
-	err = writeDiagnostics(f, filepath.Join(base, "logs"), diagnosticsMetadata(base))
+	err = writeDiagnostics(f, filepath.Join(base, "logs"), diagnosticsMetadata(base, configuredCacheDir))
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}

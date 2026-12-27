@@ -38,6 +38,13 @@ type Config struct {
 	TLSMode             string `json:"tls_mode,omitempty"`
 	AllowSelfSignedCert bool   `json:"allow_self_signed_cert,omitempty"`
 	CACert              string `json:"ca_cert,omitempty"`
+
+	CacheDir          string `json:"cache_dir,omitempty"`
+	CacheMaxSize      string `json:"cache_max_size,omitempty"`
+	CacheMinFreeSpace string `json:"cache_min_free_space,omitempty"`
+	CacheMaxAge       string `json:"cache_max_age,omitempty"`
+	CachePollInterval string `json:"cache_poll_interval,omitempty"`
+	WriteBack         string `json:"write_back,omitempty"`
 }
 
 func decodeConfig(data []byte) (Config, error) {
@@ -76,6 +83,9 @@ func validateConfig(c Config) (Config, error) {
 	}
 	if c.ReadOnly == nil {
 		c.ReadOnly = &ro
+	}
+	if err := validateCache(&c); err != nil {
+		return c, err
 	}
 	if c.AllowSelfSignedCert && c.CACert != "" {
 		return c, errors.New("Choose either ca_cert or allow_self_signed_cert, not both.")

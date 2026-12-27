@@ -99,6 +99,40 @@ For HTTPS S3 and FTPS, `allow_self_signed_cert: true` disables certificate and h
 
 Relative key, certificate and known-hosts paths are resolved relative to the selected JSON file. Credentials still pass through the child process environment; passwords are obscured via rclone stdin, not supplied in child command arguments.
 
+### Local VFS cache settings
+
+All backends support the same optional cache settings in JSON. Existing configurations remain valid.
+
+```json
+{
+  "cache_dir": "D:\\S3DriveCache",
+  "cache_max_size": "10G",
+  "cache_min_free_space": "5G",
+  "cache_max_age": "5m",
+  "cache_poll_interval": "5s",
+  "write_back": "1s"
+}
+```
+
+Merge these fields into your existing configuration; the snippet is not a complete connection configuration.
+
+| JSON field | CLI option | Default |
+| --- | --- | --- |
+| `cache_dir` | `--cache-dir` | `%LOCALAPPDATA%\\OneClickS3Drive\\cache` |
+| `cache_max_size` | `--cache-max-size` | 10G |
+| `cache_min_free_space` | `--cache-min-free-space` | 5G |
+| `cache_max_age` | `--cache-max-age` | 5m |
+| `cache_poll_interval` | `--cache-poll-interval` | 5s |
+| `write_back` | `--write-back` | 1s |
+
+Sizes accept positive whole numbers with K, M, G or T binary suffixes. Durations use Go duration syntax (e.g. 5s, 5m, 1h); write-back may be 0s. The cache root must be on a local fixed disk, not the mounted drive. Relative paths resolve beside the selected JSON file. S3Drive appends a per-remote cache identity and isolates read-only caches.
+
+The size and free-space targets are **not hard limits**: open files and pending uploads cannot be evicted. Do not copy more data than local storage can accommodate. Do not change cache_dir or delete the previous cache until all pending uploads have completed and critical files are verified on the server. Cache contents are not automatically migrated.
+
+```powershell
+.\S3Drive.exe --cache-dir "D:\S3DriveCache" --cache-max-size 20G --cache-min-free-space 10G
+```
+
 ### CLI examples
 
 ```powershell
@@ -156,7 +190,7 @@ Start a **new mount** with debug logging:
 
 Reproduce the error, then run `--diagnostics` in another terminal. If a custom configuration is needed, use `--config FILE --debug` when mounting. Debug mode does not change logging on an already running mount. Do not stop a writable mount with pending uploads just to enable debug logging.
 
-The archive contains complete snapshots of available launcher and rclone logs, the launcher version, Windows build, dependency detection and available cache-volume space. Missing or incomplete logs are recorded in `diagnostics.txt`.
+The archive contains complete snapshots of available launcher and rclone logs, the launcher version, Windows build, dependency detection and available configured cache-volume space (use the same `--config` or `--cache-dir` as the mount if overridden). Launcher logs record the actual mount cache path and its free space at startup. Missing or incomplete logs are recorded in `diagnostics.txt`.
 
 Configuration files, environment variables, private key files and cached data are not collected. Existing raw rclone logs may still contain private filenames, server information or sensitive material. Review before sharing and never post publicly.
 
@@ -168,7 +202,7 @@ Configuration files, environment variables, private key files and cached data ar
 - The default drive is read-only. Use bucket-scoped credentials, never root/account-wide credentials. List/read permissions typically include `s3:ListBucket` and `s3:GetObject`; write access requires additional object permissions for uploads/deletes and multipart operations as applicable.
 - S3 is not a POSIX/NTFS filesystem. Renames may copy and delete objects, empty directories may not persist, and concurrent editing/locking semantics differ. The drive is not suitable for databases or shared files requiring strong locking guarantees.
 - Local VFS caching is enabled; 10 GiB is a target, not a hard cap. Open files and pending uploads can exceed it. Do not terminate the application, sign out, or shut down before transfers complete. Check the log and confirm critical uploads in the provider UI. There is no dedicated safe-disconnect interface in this release.
-- Dependencies, logs and cached objects are under `%LOCALAPPDATA%\OneClickS3Drive`. Cached content is not encrypted by the app. Writable cache uses the same identity as v2 to preserve recovery data; read-only cache is separate. The same drive cannot be mounted twice by this launcher in one Windows session. Multiple users/sessions should not share a writable cache.
+- Dependencies and logs are under `%LOCALAPPDATA%\OneClickS3Drive`; cached objects are there by default, or under the configured local `cache_dir`. Cached content is not encrypted by the app. Writable cache uses the same identity as v2 to preserve recovery data; read-only cache is separate. The same drive cannot be mounted twice by this launcher in one Windows session. Multiple users/sessions should not share a writable cache.
 - HTTP custom endpoints are supported for compatibility, but HTTPS is strongly recommended; HTTP exposes data and authentication material in transit. Expired temporary credentials require remounting with fresh credentials.
 
 ## Development

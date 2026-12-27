@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var version = "dev"
@@ -19,6 +20,7 @@ type options struct {
 	Help, Version, Check bool
 	Diagnostics, Debug   bool
 	DiagnosticsOutput    string
+	DiagnosticsCacheDir  string
 }
 
 // Explicit CLI flags override JSON. An absent default file is allowed for CLI-only use.
@@ -58,6 +60,12 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	fs.BoolVar(&o.Diagnostics, "diagnostics", false, "export support logs to a ZIP without mounting")
 	fs.StringVar(&o.DiagnosticsOutput, "diagnostics-output", "", "optional destination ZIP path")
 	fs.BoolVar(&o.Debug, "debug", false, "enable verbose rclone logging for this mount")
+	fs.StringVar(&input.CacheDir, "cache-dir", "", "local cache root (optional)")
+	fs.StringVar(&input.CacheMaxSize, "cache-max-size", "", "VFS cache size target")
+	fs.StringVar(&input.CacheMinFreeSpace, "cache-min-free-space", "", "minimum local free space target")
+	fs.StringVar(&input.CacheMaxAge, "cache-max-age", "", "maximum idle cache age")
+	fs.StringVar(&input.CachePollInterval, "cache-poll-interval", "", "cache cleanup interval")
+	fs.StringVar(&input.WriteBack, "write-back", "", "write-back delay")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			o.Help = true
@@ -72,7 +80,17 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 		return o, nil
 	}
 	if o.Diagnostics {
-		return o, nil // Export must work even when configuration is absent or invalid.
+		// Best effort only: exporting logs must work with missing or invalid config.
+		dir := input.CacheDir
+		if dir == "" {
+			if data, err := os.ReadFile(file); err == nil {
+				if cfg, err := decodeConfig(data); err == nil {
+					dir = cfg.CacheDir
+				}
+			}
+		}
+		o.DiagnosticsCacheDir, _ = resolveCacheRoot(strings.TrimSpace(dir), file)
+		return o, nil
 	}
 	if o.DiagnosticsOutput != "" {
 		return o, errors.New("--diagnostics-output requires --diagnostics.")
@@ -108,6 +126,12 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 		src  string
 	}{
 		{"backend", &c.Backend, input.Backend}, {"host", &c.Host, input.Host}, {"username", &c.Username, input.Username}, {"password", &c.Password, input.Password}, {"path", &c.Path, input.Path}, {"key-file", &c.KeyFile, input.KeyFile}, {"known-hosts-file", &c.KnownHostsFile, input.KnownHostsFile}, {"tls-mode", &c.TLSMode, input.TLSMode}, {"ca-cert", &c.CACert, input.CACert},
+		{"cache-dir", &c.CacheDir, input.CacheDir},
+		{"cache-max-size", &c.CacheMaxSize, input.CacheMaxSize},
+		{"cache-min-free-space", &c.CacheMinFreeSpace, input.CacheMinFreeSpace},
+		{"cache-max-age", &c.CacheMaxAge, input.CacheMaxAge},
+		{"cache-poll-interval", &c.CachePollInterval, input.CachePollInterval},
+		{"write-back", &c.WriteBack, input.WriteBack},
 		{"bucket", &c.Bucket, input.Bucket}, {"region", &c.Region, input.Region}, {"endpoint", &c.Endpoint, input.Endpoint}, {"access-key-id", &c.AccessKeyID, input.AccessKeyID}, {"secret-access-key", &c.SecretAccessKey, input.SecretAccessKey}, {"session-token", &c.SessionToken, input.SessionToken}, {"drive", &c.Drive, input.Drive},
 	} {
 		if seen[f.name] {
@@ -145,6 +169,10 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 			}
 		}
 	}
+	c.CacheDir, err = resolveCacheRoot(c.CacheDir, file)
+	if err != nil {
+		return o, err
+	}
 	o.Config = c
 	return o, nil
 }
@@ -179,8 +207,10 @@ const usage = `S3Drive [--config FILE] [--backend s3|sftp|ftps]
   [--region REGION] [--drive S:] [--read-only=false]
   [--force-path-style=false] [--access-key-id ID]
   [--secret-access-key KEY] [--session-token TOKEN]
+  [--cache-dir DIR] [--cache-max-size 10G] [--cache-min-free-space 5G]
+  [--cache-max-age 5m] [--cache-poll-interval 5s] [--write-back 1s]
   [--check-config] [--help] [--version] [--debug]
-  --diagnostics [--diagnostics-output FILE]
+  --diagnostics [--diagnostics-output FILE] [--config FILE] [--cache-dir DIR]
 
 Default: s3-drive.json next to the executable; S:; read-only.
 CLI flags override JSON. AWS credential environment variables and
