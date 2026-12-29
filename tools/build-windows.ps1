@@ -24,6 +24,7 @@ function Assert-CLI([string[]]$Arguments, [int]$ExpectedCode, [string]$ExpectedT
     } finally { Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue }
 }
 Assert-CLI @('--version') 0 $Version
+Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--auto-update=false') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--bucket=demo-bucket','--access-key-id=fake','--secret-access-key=fake','--endpoint=https://s3.example.test','--read-only=false') 0 'Configuration is valid.'
 Assert-CLI @('--check-config','--bucket=bad/bucket','--access-key-id=fake','--secret-access-key=fake') 1 'valid S3 bucket'
 Assert-CLI @('--check-config','--backend=sftp','--host=files.example.test','--username=demo','--password=fake') 0 'Configuration is valid.'

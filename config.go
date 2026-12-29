@@ -54,6 +54,8 @@ type Config struct {
 	Timeout             string `json:"timeout,omitempty"`
 	ConnectTimeout      string `json:"connect_timeout,omitempty"`
 	S3ChunkSize         string `json:"s3_chunk_size,omitempty"`
+
+	AutoUpdate *bool `json:"auto_update,omitempty"`
 }
 
 func decodeConfig(data []byte) (Config, error) {

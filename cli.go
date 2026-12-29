@@ -29,7 +29,7 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	var o options
 	var input Config
 	var file string
-	var readOnly, pathStyle, allowUnknownHostKey, allowSelfSignedCert bool
+	var readOnly, pathStyle, allowUnknownHostKey, allowSelfSignedCert, autoUpdate bool
 	fs := flag.NewFlagSet("S3Drive", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // Never echo raw flags: they can contain credentials.
 	fs.StringVar(&file, "config", filepath.Join(exeDir, "s3-drive.json"), "JSON configuration path")
@@ -60,6 +60,7 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	fs.BoolVar(&o.Diagnostics, "diagnostics", false, "export support logs to a ZIP without mounting")
 	fs.StringVar(&o.DiagnosticsOutput, "diagnostics-output", "", "optional destination ZIP path")
 	fs.BoolVar(&o.Debug, "debug", false, "enable verbose rclone logging for this mount")
+	fs.BoolVar(&autoUpdate, "auto-update", true, "check GitHub for updates before mounting")
 	fs.StringVar(&input.CacheDir, "cache-dir", "", "local cache root (optional)")
 	fs.StringVar(&input.CacheMaxSize, "cache-max-size", "", "VFS cache size target")
 	fs.StringVar(&input.CacheMinFreeSpace, "cache-min-free-space", "", "minimum local free space target")
@@ -168,6 +169,9 @@ func parseOptions(args []string, exeDir string, getenv func(string) string) (opt
 	if seen["s3-upload-concurrency"] {
 		c.S3UploadConcurrency = input.S3UploadConcurrency
 	}
+	if seen["auto-update"] {
+		c.AutoUpdate = &autoUpdate
+	}
 	if seen["read-only"] {
 		c.ReadOnly = &readOnly
 	}
@@ -212,7 +216,10 @@ func digest(v any) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:16])
 }
-func mountIdentity(c Config) string { return digest(c) }
+func mountIdentity(c Config) string {
+	c.AutoUpdate = nil // Update policy does not change the mounted storage identity.
+	return digest(c)
+}
 func cacheIdentity(c Config) string {
 	if c.Backend == "sftp" || c.Backend == "ftps" {
 		return digest([]any{c.Backend, c.Host, c.Port, c.Username, c.Path, c.Drive, c.TLSMode})
@@ -242,7 +249,7 @@ const usage = `S3Drive [--config FILE] [--backend s3|sftp|ftps]
   [--transfers 2] [--retries 10] [--low-level-retries 20]
   [--retries-sleep 10s] [--timeout 5m] [--connect-timeout 30s]
   S3: [--s3-upload-concurrency 2] [--s3-chunk-size 16M]
-  [--check-config] [--help] [--version] [--debug]
+  [--auto-update=false] [--check-config] [--help] [--version] [--debug]
   --diagnostics [--diagnostics-output FILE] [--config FILE] [--cache-dir DIR]
 
 Default: s3-drive.json next to the executable; S:; read-only.
